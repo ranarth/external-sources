@@ -1,10 +1,10 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.2"
+version  = "1.0.3"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
---   POST /graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
+--   POST https://api.mghcdn.com/graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
 -- Header and cookie must carry the SAME key or GraphQL answers an
 -- api-key error (catalogue "Network", no CF challenge in the log). The
 -- plugin sends Cookie: mhub_access=<key> itself; Yomika's host merges a
@@ -30,6 +30,7 @@ content_type = "manga"
 
 local THUMB_CDN = "https://thumb.mghcdn.com"
 local IMG_CDN   = "https://imgx.mghcdn.com"
+local API_URL   = "https://api.mghcdn.com/graphql"
 local SOURCE    = "m01"
 local PAGE_SIZE = 30
 
@@ -103,7 +104,7 @@ local function apiKey()
 end
 
 local function graphql(query, retried)
-    local r = http_post(baseUrl .. "/graphql",
+    local r = http_post(API_URL,
         json_stringify({ query = query }),
         { headers = {
             ["Accept"]        = "application/json",
@@ -132,7 +133,11 @@ local function graphql(query, retried)
         _apiKey = randomKey()
         return graphql(query, true)
     end
-    return nil
+    local reason = "HTTP " .. tostring(r.code)
+    if data and data.errors and data.errors[1] then
+        reason = reason .. ": " .. tostring(data.errors[1].message)
+    end
+    return nil, reason
 end
 
 local function gqlEscape(s)
@@ -155,8 +160,11 @@ local function fetchList(page, order, query, genre)
         '{search(x:%s,q:"%s",genre:"%s",mod:%s,hideNSFW:true,hideYaoi:true,offset:%d)'
         .. '{rows{title,slug,image}}}',
         SOURCE, gqlEscape(query), gqlEscape(genre or "all"), order or "POPULAR", offset)
-    local data = graphql(q)
-    local rows = data and data.search and data.search.rows or {}
+    local data, reason = graphql(q)
+    if not data then
+        error("MangaHub: catalog request failed (" .. tostring(reason) .. ")", 0)
+    end
+    local rows = data.search and data.search.rows or {}
     local items = {}
     for _, row in ipairs(rows) do
         if row.slug and row.title then
