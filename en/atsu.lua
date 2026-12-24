@@ -3,7 +3,7 @@ name     = "Atsumaru"
 version  = "1.0.0"
 baseUrl  = "https://atsu.moe"
 language = "en"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/atsu.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/atsu.png"
 content_type = "manga"
 search_filters = true
 
