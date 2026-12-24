@@ -184,7 +184,7 @@ sources:
     requires: ["urls", "catalog", "fetch", "meta", "content"]
   - id: "mangahub"
     name: "MangaHub"
-    version: "1.0.6"
+    version: "1.0.7"
     url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/en/mangahub.lua"
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
     language: "en"
