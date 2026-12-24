@@ -1,6 +1,6 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.3"
+version  = "1.0.4"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
@@ -134,6 +134,10 @@ local function graphql(query, retried)
         return graphql(query, true)
     end
     local reason = "HTTP " .. tostring(r.code)
+    if r.code == -1 then
+        -- No HTTP response: the body holds the transport error text.
+        reason = reason .. ": " .. string.sub(tostring(r.body), 1, 160)
+    end
     if data and data.errors and data.errors[1] then
         reason = reason .. ": " .. tostring(data.errors[1].message)
     end
