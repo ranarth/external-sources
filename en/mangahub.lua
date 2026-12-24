@@ -1,6 +1,6 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.5"
+version  = "1.0.6"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
@@ -25,9 +25,10 @@ version  = "1.0.5"
 -- never offered or shown.
 baseUrl  = "https://mangahub.io"
 language = "en"
--- The API host answers a plain Cloudflare 403 (no challenge markers), which
--- the app's solver cannot clear; skip it there and handle the status here.
-cf_options = { ignore_markers = { "api.mghcdn.com" } }
+-- The API host answers a Cloudflare 403 that the app's solver cannot clear.
+-- The app treats any such 403 as a challenge (ignore_markers only filters
+-- body markers), so turn detection off and handle the status in this plugin.
+cf_options = { whitelist = true }
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
 content_type = "manga"
 
