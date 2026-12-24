@@ -131,7 +131,7 @@ sources:
     requires: ["catalog"]
   - id: "voratoon"
     name: "VoraToon"
-    version: "1.0.2"
+    version: "1.0.3"
     url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/voratoon.lua"
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/voratoon.webp"
     language: "id"
