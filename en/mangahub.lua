@@ -1,10 +1,10 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.6"
+version  = "1.0.7"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
---   POST https://api.mghcdn.com/graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
+--   POST /graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
 -- Header and cookie must carry the SAME key or GraphQL answers an
 -- api-key error (catalogue "Network", no CF challenge in the log). The
 -- plugin sends Cookie: mhub_access=<key> itself; Yomika's host merges a
@@ -25,16 +25,11 @@ version  = "1.0.6"
 -- never offered or shown.
 baseUrl  = "https://mangahub.io"
 language = "en"
--- The API host answers a Cloudflare 403 that the app's solver cannot clear.
--- The app treats any such 403 as a challenge (ignore_markers only filters
--- body markers), so turn detection off and handle the status in this plugin.
-cf_options = { whitelist = true }
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
 content_type = "manga"
 
 local THUMB_CDN = "https://thumb.mghcdn.com"
 local IMG_CDN   = "https://imgx.mghcdn.com"
-local API_URL   = "https://api.mghcdn.com/graphql"
 local SOURCE    = "m01"
 local PAGE_SIZE = 30
 
@@ -108,7 +103,7 @@ local function apiKey()
 end
 
 local function graphql(query, retried)
-    local r = http_post(API_URL,
+    local r = http_post(baseUrl .. "/graphql",
         json_stringify({ query = query }),
         { headers = {
             ["Accept"]        = "application/json",
