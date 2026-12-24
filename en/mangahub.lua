@@ -1,10 +1,17 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.0"
+version  = "1.0.1"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
---   POST /graphql  header x-mhub-access: <random hex> + cookie mhub_access
+--   POST /graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
+-- The cookie must NOT be sent as a plugin Cookie header: in Yomika a caller
+-- Cookie header replaces the host's bridged cookies, dropping cf_clearance
+-- and re-triggering the Cloudflare challenge on every POST (catalogue
+-- "Network" failure). Instead the key is seeded from the site itself: a
+-- chapter page GET with ?reloadKey=1 answers Set-Cookie mhub_access, which
+-- the host cookie bridge stores and merges with cf_clearance; the plugin
+-- only mirrors that value in the x-mhub-access header.
 --   {search(x:m01,q,genre,mod,hideNSFW,hideYaoi,offset){rows{title,slug,image}}}
 --   {manga(x:m01,slug){title,status,image,author,artist,genres,description,
 --                      alternativeTitle,chapters{number,title,date}}}
@@ -42,11 +49,11 @@ local function pageOf(index)
     return LIB("catalog").nextIndex(index)
 end
 
--- Random-looking access key; the site accepts any hex token and may rotate
--- it via Set-Cookie on chapter pages. Kept stable per session.
+-- Access key, kept stable per session. Preferred source is the site itself
+-- (see refreshApiKey); a random hex token is only the fallback.
 local _apiKey
-local function apiKey()
-    if _apiKey then return _apiKey end
+local _keySeeded = false
+local function randomKey()
     local seed = tostring(os.time()) .. tostring(math.random(100000, 999999))
     local h = 5381
     local out = {}
@@ -55,39 +62,80 @@ local function apiKey()
         h = (h * 33 + c + i) % 4294967296
         out[i] = string.format("%x", h % 16)
     end
-    _apiKey = table.concat(out)
+    return table.concat(out)
+end
+
+-- Seed/refresh the key from a chapter page: ?reloadKey=1 makes the site
+-- answer Set-Cookie mhub_access=<key>. The host cookie bridge stores it, so
+-- later requests carry mhub_access merged with cf_clearance. Returns true
+-- when a (possibly new) server key was adopted.
+local function refreshApiKey()
+    for attempt = 1, 2 do
+        local suffix = attempt == 1 and "?reloadKey=1" or ""
+        local url = baseUrl .. "/chapter/martial-peak/chapter-"
+            .. tostring(math.random(1000, 3000)) .. suffix
+        local ok, r = pcall(http_get, url, {
+            followRedirects = false,
+            headers = { ["Referer"] = baseUrl .. "/manga/martial-peak" },
+        })
+        if ok and type(r) == "table" and type(r.headers) == "table" then
+            local cookies = r.headers["set-cookie"]
+            if type(cookies) == "table" then
+                for _, c in ipairs(cookies) do
+                    local key = tostring(c):match("mhub_access=([^;]+)")
+                    if key and key ~= "" then
+                        _apiKey = key
+                        _keySeeded = true
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function apiKey()
+    if _apiKey then return _apiKey end
+    if not _keySeeded then
+        _keySeeded = true -- one seeding attempt per session up front
+        if refreshApiKey() then return _apiKey end
+    end
+    _apiKey = randomKey()
     return _apiKey
 end
 
-local function graphql(query)
-    local key = apiKey()
+local function graphql(query, retried)
     local r = http_post(baseUrl .. "/graphql",
         json_stringify({ query = query }),
         { headers = {
             ["Accept"]        = "application/json",
             ["Content-Type"]  = "application/json",
-            ["x-mhub-access"] = key,
-            ["Cookie"]        = "mhub_access=" .. key,
+            ["x-mhub-access"] = apiKey(),
+            -- No Cookie header here on purpose (see header comment): the
+            -- host bridge supplies mhub_access + cf_clearance.
             ["Origin"]        = baseUrl,
             ["Referer"]       = baseUrl .. "/",
         } })
-    if not r.success then
-        log_error("mangahub: graphql failed code=" .. tostring(r.code))
-        return nil
+    local data
+    if r.success then
+        local ok, parsed = pcall(json_parse, r.body)
+        if ok and type(parsed) == "table" then data = parsed end
     end
-    local ok, data = pcall(json_parse, r.body)
-    if not ok or type(data) ~= "table" then return nil end
-    if data.errors then
-        log_error("mangahub: graphql errors: " .. string.sub(tostring(r.body), 1, 300))
-        -- Rotate the key once and retry (site rejects stale keys).
-        if not _apiKeyRotated then
-            _apiKeyRotated = true
-            _apiKey = nil
-            return graphql(query)
+    if data and not data.errors then return data.data end
+    log_error("mangahub: graphql failed code=" .. tostring(r.code)
+        .. " body=" .. string.sub(tostring(r.body), 1, 200))
+    -- Stale/rejected key (or a first POST that raced the CF solve): refresh
+    -- the server key once and retry; fall back to a fresh random key.
+    if not retried then
+        local oldKey = _apiKey
+        if refreshApiKey() and _apiKey ~= oldKey then
+            return graphql(query, true)
         end
-        return nil
+        _apiKey = randomKey()
+        return graphql(query, true)
     end
-    return data.data
+    return nil
 end
 
 local function gqlEscape(s)
@@ -345,7 +393,7 @@ local function pagesFromWebView(url)
     if type(webview_capture) ~= "function" then return {} end
     local cap = webview_capture(url, {
         waitFor = "img",
-        settle  = 3500,
+        settle  = 6000,
         capture = true,
         probe   = true,
         timeout = 60000,
@@ -363,7 +411,7 @@ local function pagesFromWebView(url)
     if type(cap) == "table" and cap.html then
         for src in cap.html:gmatch('<img[^>]-src="([^"]+)"') do add(src) end
     end
-    if #pages == 0 and type(cap) == "table" and type(cap.requests) == "table" then
+    if type(cap) == "table" and type(cap.requests) == "table" then
         for _, req in ipairs(cap.requests) do
             local u = type(req) == "table" and req.url or req
             if type(u) == "string"
