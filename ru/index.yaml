@@ -1,14 +1,6 @@
 language: "ru"
 name: "Russian"
 sources:
-  - id: "allhentai"
-    name: "AllHentai"
-    version: "1.1.0"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/ru/allhentai.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/allhentai.png"
-    language: "ru"
-    content_type: "manga"
-    requires: ["readmanga"]
   - id: "aniliberty"
     name: "AniLiberty"
     version: "1.0.1"
@@ -64,22 +56,6 @@ sources:
     language: "ru"
     content_type: "manga"
     requires: ["urls", "fetch", "catalog"]
-  - id: "hentailib"
-    name: "HentaiLib"
-    version: "1.1.0"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/ru/hentailib.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/hentailib.png"
-    language: "ru"
-    content_type: "manga"
-    requires: ["cdnlibs"]
-  - id: "hentasis"
-    name: "Hentasis"
-    version: "1.0.0"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/ru/hentasis.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/hentasis.png"
-    language: "ru"
-    content_type: "video"
-    requires: ["urls", "fetch", "catalog", "sources", "hls"]
   - id: "ifreedom"
     name: "iFreedom"
     version: "1.1.7"

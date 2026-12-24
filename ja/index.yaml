@@ -23,10 +23,4 @@ sources:
     icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/narou.png"
     language: "ja"
     requires: ["urls", "catalog", "syosetu"]
-  - id: "syosetu18"
-    name: "Syosetu R18"
-    version: "1.0.0"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/ja/syosetu18.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/narou.png"
-    language: "ja"
-    requires: ["urls", "catalog", "syosetu"]
+

@@ -159,14 +159,6 @@ sources:
     language: "en"
     content_type: "video"
     requires: ["otaku"]
-  - id: "hitomi"
-    name: "Hitomi"
-    version: "1.15.1"
-    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/en/hitomi.lua"
-    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/hitomi.png"
-    language: "en"
-    content_type: "manga"
-    requires: ["catalog"]
   - id: "kagane"
     name: "Kagane"
     version: "1.0.0"

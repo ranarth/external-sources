@@ -1,14 +1,6 @@
 language: "es"
 name: "Es"
 sources:
-  - id: "doujinhentai"
-    name: "DoujinHentai"
-    version: "1.0.2"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/es/doujinhentai.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/doujinhentai.png"
-    language: "es"
-    content_type: "manga"
-    requires: ["urls", "fetch", "catalog", "meta"]
   - id: "entrepeliculasyseries"
     name: "EntrePeliculasySeries"
     version: "1.0.2"
@@ -25,22 +17,6 @@ sources:
     language: "es"
     content_type: "video"
     requires: ["urls", "embeds", "fetch", "catalog"]
-  - id: "hentaila"
-    name: "Hentaila"
-    version: "1.1.2"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/es/hentaila.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/hentaila.png"
-    language: "es"
-    content_type: "video"
-    requires: ["embeds", "pixeldrain", "fetch", "urls", "catalog"]
-  - id: "hmanga_asia"
-    name: "HManga"
-    version: "1.2.3"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/es/hmanga_asia.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/hmanga_asia.png"
-    language: "es"
-    content_type: "manga"
-    requires: ["urls", "fetch", "catalog", "meta"]
   - id: "latanime"
     name: "Latanime"
     version: "2.3.4"
@@ -65,19 +41,4 @@ sources:
     language: "es"
     content_type: "video"
     requires: ["urls", "embeds", "fetch", "catalog"]
-  - id: "tmohentai"
-    name: "TMOHentai"
-    version: "5.1.1"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/es/tmohentai.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/tmohentai.png"
-    language: "es"
-    content_type: "manga"
-    requires: ["urls", "fetch", "catalog"]
-  - id: "veohentai"
-    name: "Veohentai"
-    version: "1.0.2"
-    url: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/es/veohentai.lua"
-    icon: "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/veohentai.png"
-    language: "es"
-    content_type: "video"
-    requires: ["urls", "fetch", "catalog"]
+
