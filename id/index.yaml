@@ -46,6 +46,22 @@ sources:
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/indowebnovel.png"
     language: "id"
     requires: ["catalog"]
+  - id: "kiryuu"
+    name: "Kiryuu"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/kiryuu.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kiryuu.png"
+    language: "id"
+    content_type: "manga"
+    requires: ["catalog"]
+  - id: "kiryuuid"
+    name: "Kiryuu ID"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/kiryuuid.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kiryuuid.png"
+    language: "id"
+    content_type: "manga"
+    requires: ["catalog"]
   - id: "komikcast"
     name: "Komikcast"
     version: "1.1.0"
@@ -102,6 +118,14 @@ sources:
     version: "1.0.0"
     url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/shinigami.lua"
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/shinigami.webp"
+    language: "id"
+    content_type: "manga"
+    requires: ["catalog"]
+  - id: "softkomik"
+    name: "Softkomik"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/softkomik.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/softkomik.png"
     language: "id"
     content_type: "manga"
     requires: ["catalog"]
