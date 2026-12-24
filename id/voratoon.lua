@@ -1,7 +1,7 @@
 id       = "voratoon"
 name     = "VoraToon"
 version  = "1.0.2"
-baseUrl  = "https://v5.voratoon.com/"
+baseUrl  = "https://14.voratoon.com/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/voratoon.webp"
 content_type = "manga"
@@ -39,7 +39,7 @@ local function apiGet(path, params)
     end
     -- Cloudflare на api.voratoon.com блокирует запросы без Referer с основного сайта
     local r = http_get(url, {
-        headers = { ["Referer"] = "https://v5.voratoon.com/" },
+        headers = { ["Referer"] = "https://14.voratoon.com/" },
     })
     if not r.success then return nil, nil end
     local ok, resp = pcall(json_parse, r.body)
