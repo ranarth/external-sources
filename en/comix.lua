@@ -1,13 +1,21 @@
 id       = "comix"
 name     = "Comix"
-version  = "1.0.1"
+version  = "1.0.2"
 -- Mirrors: comix.li (primary), comix.st, comix.ws — same backend/ids.
 -- The JSON API (/api/v1/*) requires a per-request signature minted by the
--- site's obfuscated client and encrypts chapter responses; the signing
--- material rotates with frontend builds, so this plugin does NOT call it.
--- Instead: catalog/detail from the server-rendered `initial-data` JSON
--- embedded in pages, and chapter list / page images from the rendered DOM
--- via webview_capture (the site's own client does the signing in-page).
+-- site's obfuscated client (key material is only readable by executing its
+-- secure chunk) and encrypts chapter responses, so this plugin does NOT
+-- call it. Instead: catalog/detail from the server-rendered `initial-data`
+-- JSON embedded in pages, and chapter list / page images from the rendered
+-- DOM via webview_capture (the site's own client does the signing in-page).
+--
+-- Capture budget matters: the host allows only 4 webview captures per
+-- minute (1 concurrent). The 1.0.1 mirror fallback burned up to 3 captures
+-- per chapter list and 4 per chapter, so a normal browse -> book -> chapter
+-- flow hit the limit and got nil captures back ("episodes 0", "failed to
+-- load page"). Keep captures to ONE per operation on the book/chapter's own
+-- host, fall back to a second mirror only when the first yields nothing
+-- usable, and cache chapter/page results for the session.
 baseUrl  = "https://comix.li/"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/comix.png"
@@ -31,13 +39,38 @@ end
 
 -- ── Helpers ───────────────────────────────────────────────────────────────────
 
-local function hidFromUrl(bookUrl)
-    return bookUrl:match("/title/([%w]+)")
+-- Full path of a book/chapter URL. Never reconstruct /title/<hid>: hids can
+-- contain hyphens (UUID-style) and truncating at the first hyphen produced
+-- a wrong title URL, hence detail/chapter count 0 and an empty chapter list.
+local function pathOf(url)
+    if not url then return nil end
+    local path = url:match("https?://[^/]+(/[^?#]*)") or url:match("^(/[^?#]*)")
+    return path
+end
+
+local function hostOf(url)
+    local host = url and url:match("^(https?://[^/]+)")
+    if host then
+        for _, h in ipairs(HOSTS) do
+            if h == host then return host end
+        end
+    end
+    return HOSTS[1]
+end
+
+-- Preferred host first, then the remaining mirrors.
+local function hostOrder(preferred)
+    local order = { preferred }
+    for _, h in ipairs(HOSTS) do
+        if h ~= preferred then table.insert(order, h) end
+    end
+    return order
 end
 
 -- Fetch a page from the first mirror that answers; returns html, host.
-local function fetchPage(path)
-    for _, host in ipairs(HOSTS) do
+-- Plain HTTP, no capture budget involved.
+local function fetchPage(path, preferred)
+    for _, host in ipairs(hostOrder(preferred or HOSTS[1])) do
         local r = http_get(host .. path, {
             headers = { ["Accept"] = "text/html", ["Referer"] = host .. "/" },
         })
@@ -45,7 +78,7 @@ local function fetchPage(path)
             return r.body, host
         end
     end
-    return nil, HOSTS[1]
+    return nil, preferred or HOSTS[1]
 end
 
 -- Embedded SSR JSON: <script id="initial-data" ...>{...}</script>
@@ -102,38 +135,36 @@ local function captureOnce(host, path, waitFor, settle, clicks)
     return nil
 end
 
--- Try every mirror until `accept(html, cap)` passes: a mirror can answer
--- with a reader/browse shell whose content never rendered (empty pages),
--- and stopping at the first non-empty HTML was the "Chapter pages are
--- empty" bug. Without accept, first non-empty HTML wins (old behavior).
-local function captureHtml(path, waitFor, accept, settle)
-    local fallbackHtml, fallbackHost, fallbackCap = nil, HOSTS[1], nil
-    for _, host in ipairs(HOSTS) do
+-- One capture on the preferred host; a second mirror is tried ONLY when the
+-- first capture is unusable per `accept(cap)` (shell/WAF page), and never a
+-- third — see the capture-budget note at the top. Returns cap, host.
+local function captureSmart(path, preferred, waitFor, settle, accept)
+    local fallback, fallbackHost = nil, preferred
+    local order = hostOrder(preferred)
+    for i = 1, math.min(2, #order) do
+        local host = order[i]
         local cap = captureOnce(host, path, waitFor, settle)
         if cap then
-            if not accept or accept(cap.html, cap) then
-                return cap.html, host, cap
-            end
-            if not fallbackHtml then
-                fallbackHtml, fallbackHost, fallbackCap = cap.html, host, cap
-            end
+            if not accept or accept(cap) then return cap, host end
+            if not fallback then fallback, fallbackHost = cap, host end
         end
     end
-    return fallbackHtml, fallbackHost, fallbackCap
+    return fallback, fallbackHost
 end
 
 -- Parse /title/<hid>-<slug> cards out of rendered browse/search DOM.
 local function itemsFromDom(html, host)
     local items, seen = {}, {}
     if not html then return items end
-    for href, inner in html:gmatch('<a[^>]-href="(/title/[%w][^"]*)"[^>]*>(.-)</a>') do
-        local hid = href:match("/title/([%w]+)")
-        if hid and not seen[hid] and not href:find("/%d+%-chapter") then
+    for href, inner in html:gmatch('<a[^>]-href="(/title/[^"]*)"[^>]*>(.-)</a>') do
+        local segment = href:match("/title/([^/]+)")
+        if segment and not seen[segment]
+            and not href:find("/%d+%-chapter") then
             local title = inner:match('alt="([^"]+)"')
                 or inner:match('title="([^"]+)"')
             local cover = inner:match('<img[^>]-src="([^"]+)"')
             if title and title ~= "" then
-                seen[hid] = true
+                seen[segment] = true
                 if cover and cover:sub(1, 4) ~= "http" then
                     cover = host .. cover
                 end
@@ -164,21 +195,21 @@ function getCatalogList(index)
             end
         end
     end
-    local html, host = captureHtml(
+    local cap, host = captureSmart(
         "/browse?order[chapter_updated_at]=desc&page=" .. page,
-        'a[href*="title"]',
-        function(h) return #itemsFromDom(h, HOSTS[1]) > 0 end)
-    local items = itemsFromDom(html, host)
+        HOSTS[1], 'a[href*="title"]', 3500,
+        function(c) return #itemsFromDom(c.html, HOSTS[1]) > 0 end)
+    local items = itemsFromDom(cap and cap.html, host)
     return { items = items, hasNext = #items > 0 }
 end
 
 function getCatalogSearch(index, query)
     local page = pageOf(index)
-    local html, host = captureHtml(
+    local cap, host = captureSmart(
         "/browse?keyword=" .. url_encode(query) .. "&page=" .. page,
-        'a[href*="title"]',
-        function(h) return #itemsFromDom(h, HOSTS[1]) > 0 end)
-    local items = itemsFromDom(html, host)
+        HOSTS[1], 'a[href*="title"]', 3500,
+        function(c) return #itemsFromDom(c.html, HOSTS[1]) > 0 end)
+    local items = itemsFromDom(cap and cap.html, host)
     return { items = items, hasNext = #items >= 20 }
 end
 
@@ -187,15 +218,16 @@ end
 local _detailCache = {}
 
 local function fetchDetail(bookUrl)
-    local hid = hidFromUrl(bookUrl)
-    if not hid then return nil, HOSTS[1] end
-    if _detailCache[hid] then return _detailCache[hid], HOSTS[1] end
-    local html, host = fetchPage("/title/" .. hid)
+    local path = pathOf(bookUrl)
+    if not path then return nil, HOSTS[1] end
+    if _detailCache[path] then return _detailCache[path], hostOf(bookUrl) end
+    local html, host = fetchPage(path, hostOf(bookUrl))
     local data = initialData(html)
     if data and data.queries then
         for k, v in pairs(data.queries) do
-            if k:find('"detail"', 1, true) and type(v) == "table" and v.hid then
-                _detailCache[hid] = v
+            if type(v) == "table" and v.hid and v.title
+                and (k:find('"detail"', 1, true) or v.synopsis ~= nil) then
+                _detailCache[path] = v
                 return v, host
             end
         end
@@ -263,24 +295,57 @@ function getBookStatus(bookUrl)
 end
 
 -- ── Chapter list (rendered title page) ────────────────────────────────────────
+-- Chapter rows are <a class="mchap-row__primary" href="/title/<hid>-<slug>/
+-- <chapterId>-chapter-<num>">. The list itself is loaded client-side through
+-- the signed API, so it only exists in the rendered DOM (and, when the API
+-- answer is not encrypted, in the probe's recorded fetch bodies).
 
-function getChapterList(bookUrl)
-    local hid = hidFromUrl(bookUrl)
-    if not hid then return {} end
-    local html, host = captureHtml("/title/" .. hid, 'a[href*="-chapter-"]',
-        function(h) return h:find("-chapter-", 1, true) ~= nil end)
-    local chapters, seen = {}, {}
-    if html then
-        for href in html:gmatch('href="(/title/[^"]*/%d+%-chapter[^"]*)"') do
-            if not seen[href] then
-                seen[href] = true
-                local num = href:match("%-chapter%-([%d%.]+)") or ""
-                table.insert(chapters, {
-                    title = "Chapter " .. num,
-                    url   = host .. href,
-                    _num  = tonumber(num) or 0,
-                })
-            end
+local _chapterCache = {}
+
+local function chaptersFromCapture(cap, host)
+    local chapters, seenHref, seenNum = {}, {}, {}
+    local function add(href, label)
+        if not href then return end
+        href = href:gsub("\\/", "/"):gsub("&amp;", "&")
+        local path = pathOf(href)
+        if not path or seenHref[path] then return end
+        local num = path:match("%-chapter%-([%d%.]+)")
+        if not num then return end
+        local n = tonumber(num) or 0
+        -- Same chapter from several scanlation groups: keep the first.
+        if seenNum[n] then return end
+        seenHref[path] = true
+        seenNum[n] = true
+        local title = nil
+        if label then
+            local cleaned = label:gsub("<[^>]*>", " ")
+            cleaned = cleaned:gsub("%s+", " ")
+            title = string_trim(cleaned)
+        end
+        if not title or title == "" then title = "Chapter " .. num end
+        table.insert(chapters, { title = title, url = host .. path, _num = n })
+    end
+    local html = cap and cap.html or ""
+    -- Preferred: the actual chapter-row anchors (label = row text).
+    for href, inner in html:gmatch(
+        '<a[^>]-class="[^"]*mchap%-row__primary[^"]*"[^>]-href="([^"]+)"[^>]*>(.-)</a>') do
+        add(href, inner)
+    end
+    for inner, href in html:gmatch(
+        '<a[^>]-href="([^"]+)"[^>]-class="[^"]*mchap%-row__primary[^"]*"[^>]*>(.-)</a>') do
+        add(href, inner)
+    end
+    -- Fallback: any chapter href in the DOM.
+    if #chapters == 0 then
+        for href in html:gmatch('href="([^"]*/%d+%-chapter[^"]*)"') do
+            add(href)
+        end
+    end
+    -- Fallback: chapter URLs inside the probe's recorded fetch bodies
+    -- (covers a virtualized/paginated list that never mounted its rows).
+    if #chapters == 0 and cap and type(cap.probe) == "string" then
+        for href in cap.probe:gmatch('(/title/[^"\\]*/%d+%-chapter[^"\\]*)') do
+            add(href)
         end
     end
     table.sort(chapters, function(a, b) return a._num < b._num end)
@@ -288,7 +353,21 @@ function getChapterList(bookUrl)
     return chapters
 end
 
+function getChapterList(bookUrl)
+    local path = pathOf(bookUrl)
+    if not path then return {} end
+    if _chapterCache[path] then return _chapterCache[path] end
+    local cap, host = captureSmart(path, hostOf(bookUrl),
+        ".mchap-row__primary", 5000,
+        function(c) return #chaptersFromCapture(c, HOSTS[1]) > 0 end)
+    local chapters = chaptersFromCapture(cap, host)
+    if #chapters > 0 then _chapterCache[path] = chapters end
+    return chapters
+end
+
 function getBookChaptersCount(bookUrl)
+    local path = pathOf(bookUrl)
+    if path and _chapterCache[path] then return #_chapterCache[path] end
     local d = fetchDetail(bookUrl)
     if d and d.latestChapter and d.latestChapter > 0 then
         return math.floor(d.latestChapter)
@@ -297,11 +376,15 @@ function getBookChaptersCount(bookUrl)
 end
 
 -- ── Pages (rendered reader) ───────────────────────────────────────────────────
--- Reader imgs carry class "rpage-page__img" and alt "Page N"; they mount
--- only for a preload window around the current page (or all pages when the
--- site's preload setting is "all"). Waiting for a bare "img" matched the
--- header logo instantly, so capture raced the signed chapter API and often
--- read the shell before any page mounted -> "Chapter pages are empty".
+-- Reader imgs carry class "rpage-page__img" and alt "Page N", but with the
+-- site's default preload="some" only a window around the visible pages is
+-- mounted (visible -3/+2); the rest are placeholders. So: one capture for
+-- the first window, and only when pages are missing a second capture that
+-- clicks placeholders at 1/3, 2/3 and the end, merging DOM imgs AND the
+-- recorded image requests from both sessions (requests accumulate across
+-- clicks even though earlier imgs unmount again).
+
+local _pageCache = {}
 
 local function cleanImgUrl(src, host)
     if not src or src == "" then return nil end
@@ -319,15 +402,14 @@ local function cleanImgUrl(src, host)
     return src
 end
 
--- Returns ordered page urls + total page count (from loader counters).
-local function pagesFromCapture(cap, host)
-    local byNum, unnumbered, seen = {}, {}, {}
+-- Collect into `sink` ({byNum={}, extra={}, seen={}}); returns total pages.
+local function collectPages(cap, host, sink)
     local function add(src, num)
         local url = cleanImgUrl(src, host)
-        if not url or seen[url] then return end
-        seen[url] = true
-        if num and not byNum[num] then byNum[num] = url
-        else table.insert(unnumbered, url) end
+        if not url or sink.seen[url] then return end
+        sink.seen[url] = true
+        if num and not sink.byNum[num] then sink.byNum[num] = url
+        else table.insert(sink.extra, url) end
     end
     local dom = cap and cap.html or ""
     local total = nil
@@ -335,7 +417,6 @@ local function pagesFromCapture(cap, host)
         local v = tonumber(n)
         if v and (not total or v > total) then total = v end
     end
-    -- Preferred: real reader page imgs (src, else srcset/data-src).
     for tag in dom:gmatch("<img[^>]*>") do
         if tag:find("rpage%-page__img") then
             local num = tonumber(tag:match('alt="Page (%d+)"') or "")
@@ -349,14 +430,10 @@ local function pagesFromCapture(cap, host)
             add(src, num)
         end
     end
-    -- Fallback: any img in DOM, then recorded image requests.
-    if not next(byNum) and #unnumbered == 0 then
-        for tag in dom:gmatch("<img[^>]*>") do
-            add(tag:match('src="([^"]+)"') or tag:match('data%-src="([^"]+)"'))
-        end
-    end
-    if not next(byNum) and #unnumbered == 0
-        and cap and type(cap.requests) == "table" then
+    -- Recorded image requests: every page img the session actually loaded,
+    -- including windows that have since unmounted. Appended after the
+    -- numbered DOM pages; only used for pages the DOM no longer shows.
+    if cap and type(cap.requests) == "table" then
         for _, req in ipairs(cap.requests) do
             local u = type(req) == "table" and req.url or req
             if type(u) == "string"
@@ -366,49 +443,78 @@ local function pagesFromCapture(cap, host)
             end
         end
     end
-    local pages = {}
-    local nums = {}
-    for n in pairs(byNum) do table.insert(nums, n) end
+    return total
+end
+
+local function sinkPages(sink, total)
+    local pages, nums = {}, {}
+    for n in pairs(sink.byNum) do table.insert(nums, n) end
     table.sort(nums)
-    for _, n in ipairs(nums) do table.insert(pages, byNum[n]) end
-    for _, u in ipairs(unnumbered) do table.insert(pages, u) end
-    return pages, total
+    for _, n in ipairs(nums) do table.insert(pages, sink.byNum[n]) end
+    -- Request-only pages (middle windows) arrive out of order; when their
+    -- filenames carry a plausible page number, sort by it.
+    local extra = {}
+    for _, u in ipairs(sink.extra) do
+        local base = u:match("([^/]+)%?") or u:match("([^/]+)$") or u
+        local n = tonumber(base:match("(%d+)[^%d]*$") or "")
+        if n and total and (n < 1 or n > total) then n = nil end
+        table.insert(extra, { url = u, num = n })
+    end
+    local numbered, rest = {}, {}
+    for _, e in ipairs(extra) do
+        if e.num and not sink.byNum[e.num] and not numbered[e.num] then
+            numbered[e.num] = e.url
+        else
+            table.insert(rest, e.url)
+        end
+    end
+    if next(numbered) then
+        -- Rebuild in page order: DOM-numbered + filename-numbered merged.
+        pages = {}
+        local all = {}
+        for n, u in pairs(sink.byNum) do all[n] = u end
+        for n, u in pairs(numbered) do all[n] = u end
+        local keys = {}
+        for n in pairs(all) do table.insert(keys, n) end
+        table.sort(keys)
+        for _, n in ipairs(keys) do table.insert(pages, all[n]) end
+    end
+    for _, u in ipairs(rest) do table.insert(pages, u) end
+    if total and #pages > total then
+        while #pages > total do table.remove(pages) end
+    end
+    return pages
 end
 
 function getPageList(html, url)
-    local path = url:match("https?://[^/]+(/.*)") or url
-    for _, host in ipairs(HOSTS) do
-        -- Wait for an actual reader page img (host polls up to 10s), then
-        -- settle longer so the preload window finishes mounting.
-        local cap = captureOnce(host, path, ".rpage-page__img", 6000)
-        local pages, total = pagesFromCapture(cap, host)
-        if #pages > 0 then
-            if total and #pages < total then
-                -- Mount more of the chapter: clicking a page placeholder
-                -- scrolls it into view, shifting the preload window; the
-                -- site keeps already-mounted pages in the DOM.
-                local clicks = {}
-                for _, frac in ipairs({ 0.34, 0.67, 1.0 }) do
-                    local n = math.max(1, math.floor(total * frac))
-                    table.insert(clicks,
-                        '.rpage-page[data-page="' .. n .. '"]')
-                end
-                local cap2 = captureOnce(host, path, ".rpage-page__img",
-                    3000, clicks)
-                local more = pagesFromCapture(cap2, host)
-                local seen = {}
-                for _, u in ipairs(pages) do seen[u] = true end
-                for _, u in ipairs(more) do
-                    if not seen[u] then
-                        seen[u] = true
-                        table.insert(pages, u)
-                    end
-                end
-            end
-            return pages
+    local path = pathOf(url)
+    if not path then return {} end
+    if _pageCache[path] then return _pageCache[path] end
+    local preferred = hostOf(url)
+    local sink = { byNum = {}, extra = {}, seen = {} }
+    local cap, host = captureSmart(path, preferred,
+        ".rpage-page__img", 6000,
+        function(c)
+            local probe = { byNum = {}, extra = {}, seen = {} }
+            collectPages(c, HOSTS[1], probe)
+            return #sinkPages(probe) > 0
+        end)
+    local total = collectPages(cap, host, sink)
+    local pages = sinkPages(sink, total)
+    if #pages > 0 and total and #pages < total then
+        -- Mount the rest: clicking a placeholder scrolls it into view and
+        -- shifts the preload window. One extra capture, same host.
+        local clicks = {}
+        for _, frac in ipairs({ 0.34, 0.67, 1.0 }) do
+            local n = math.max(1, math.floor(total * frac))
+            table.insert(clicks, '.rpage-page[data-page="' .. n .. '"]')
         end
+        local cap2 = captureOnce(host, path, ".rpage-page__img", 2500, clicks)
+        collectPages(cap2, host, sink)
+        pages = sinkPages(sink, total)
     end
-    return {}
+    if #pages > 0 then _pageCache[path] = pages end
+    return pages
 end
 
 function getChapterText(html, url)
