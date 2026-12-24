@@ -1,17 +1,16 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.1"
+version  = "1.0.2"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
 --   POST /graphql  header x-mhub-access: <key> + cookie mhub_access=<key>
--- The cookie must NOT be sent as a plugin Cookie header: in Yomika a caller
--- Cookie header replaces the host's bridged cookies, dropping cf_clearance
--- and re-triggering the Cloudflare challenge on every POST (catalogue
--- "Network" failure). Instead the key is seeded from the site itself: a
--- chapter page GET with ?reloadKey=1 answers Set-Cookie mhub_access, which
--- the host cookie bridge stores and merges with cf_clearance; the plugin
--- only mirrors that value in the x-mhub-access header.
+-- Header and cookie must carry the SAME key or GraphQL answers an
+-- api-key error (catalogue "Network", no CF challenge in the log). The
+-- plugin sends Cookie: mhub_access=<key> itself; Yomika's host merges a
+-- caller Cookie header with its bridged cookies per name, so cf_clearance
+-- still goes out (keiyoushi addCookie parity). Needs that host merge —
+-- on older builds a caller Cookie replaced the bridge.
 --   {search(x:m01,q,genre,mod,hideNSFW,hideYaoi,offset){rows{title,slug,image}}}
 --   {manga(x:m01,slug){title,status,image,author,artist,genres,description,
 --                      alternativeTitle,chapters{number,title,date}}}
@@ -96,12 +95,10 @@ local function refreshApiKey()
 end
 
 local function apiKey()
-    if _apiKey then return _apiKey end
-    if not _keySeeded then
-        _keySeeded = true -- one seeding attempt per session up front
-        if refreshApiKey() then return _apiKey end
-    end
-    _apiKey = randomKey()
+    -- Random key first (keiyoushi parity): the server accepts any key as
+    -- long as header == cookie. Seeding from a chapter page only happens
+    -- on an api-key error, not before every catalogue load.
+    if not _apiKey then _apiKey = randomKey() end
     return _apiKey
 end
 
@@ -112,8 +109,8 @@ local function graphql(query, retried)
             ["Accept"]        = "application/json",
             ["Content-Type"]  = "application/json",
             ["x-mhub-access"] = apiKey(),
-            -- No Cookie header here on purpose (see header comment): the
-            -- host bridge supplies mhub_access + cf_clearance.
+            -- Same key as cookie; host merges with cf_clearance.
+            ["Cookie"]        = "mhub_access=" .. apiKey(),
             ["Origin"]        = baseUrl,
             ["Referer"]       = baseUrl .. "/",
         } })
