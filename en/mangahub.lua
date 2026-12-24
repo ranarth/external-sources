@@ -1,0 +1,405 @@
+id       = "mangahub"
+name     = "MangaHub"
+version  = "1.0.0"
+-- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
+-- interceptor handles the challenge on-device. API (same shape the site's
+-- own client uses):
+--   POST /graphql  header x-mhub-access: <random hex> + cookie mhub_access
+--   {search(x:m01,q,genre,mod,hideNSFW,hideYaoi,offset){rows{title,slug,image}}}
+--   {manga(x:m01,slug){title,status,image,author,artist,genres,description,
+--                      alternativeTitle,chapters{number,title,date}}}
+--   {chapter(x:m01,slug,number){pages,mangaID,number}}
+-- Covers: https://thumb.mghcdn.com/<image>
+-- Pages:  https://imgx.mghcdn.com/<path> (pages JSON: {p=prefix,i=[...]},
+--         array, or object of paths). Some chapters return pages encrypted
+--         as "enc:v1:..." (AES-GCM, key from /api/chapter-crypto); the Lua
+--         engine has no AES, so those fall back to the rendered reader DOM
+--         via webview_capture.
+-- Adult content: hideNSFW is always true and Adult/Hentai/Ecchi genres are
+-- never offered or shown.
+baseUrl  = "https://mangahub.io"
+language = "en"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
+content_type = "manga"
+
+local THUMB_CDN = "https://thumb.mghcdn.com"
+local IMG_CDN   = "https://imgx.mghcdn.com"
+local SOURCE    = "m01"
+local PAGE_SIZE = 30
+
+local _libs
+local function LIB(id_)
+    if type(require_lib) ~= "function" then
+        show_error("Requires app update", "This plugin needs the shared libraries")
+        error("Requires app update (require_lib)", 0)
+    end
+    if not _libs then _libs = {} end
+    if not _libs[id_] then _libs[id_] = require_lib(id_) end
+    return _libs[id_]
+end
+
+local function pageOf(index)
+    return LIB("catalog").nextIndex(index)
+end
+
+-- Random-looking access key; the site accepts any hex token and may rotate
+-- it via Set-Cookie on chapter pages. Kept stable per session.
+local _apiKey
+local function apiKey()
+    if _apiKey then return _apiKey end
+    local seed = tostring(os.time()) .. tostring(math.random(100000, 999999))
+    local h = 5381
+    local out = {}
+    for i = 1, 32 do
+        local c = seed:byte((i - 1) % #seed + 1)
+        h = (h * 33 + c + i) % 4294967296
+        out[i] = string.format("%x", h % 16)
+    end
+    _apiKey = table.concat(out)
+    return _apiKey
+end
+
+local function graphql(query)
+    local key = apiKey()
+    local r = http_post(baseUrl .. "/graphql",
+        json_stringify({ query = query }),
+        { headers = {
+            ["Accept"]        = "application/json",
+            ["Content-Type"]  = "application/json",
+            ["x-mhub-access"] = key,
+            ["Cookie"]        = "mhub_access=" .. key,
+            ["Origin"]        = baseUrl,
+            ["Referer"]       = baseUrl .. "/",
+        } })
+    if not r.success then
+        log_error("mangahub: graphql failed code=" .. tostring(r.code))
+        return nil
+    end
+    local ok, data = pcall(json_parse, r.body)
+    if not ok or type(data) ~= "table" then return nil end
+    if data.errors then
+        log_error("mangahub: graphql errors: " .. string.sub(tostring(r.body), 1, 300))
+        -- Rotate the key once and retry (site rejects stale keys).
+        if not _apiKeyRotated then
+            _apiKeyRotated = true
+            _apiKey = nil
+            return graphql(query)
+        end
+        return nil
+    end
+    return data.data
+end
+
+local function gqlEscape(s)
+    return (tostring(s or ""):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", " "))
+end
+
+local ADULT_GENRES = { adult = true, hentai = true, ecchi = true, smut = true, yaoi = true }
+
+local function coverUrl(image)
+    if not image or image == "" then return "" end
+    if image:sub(1, 4) == "http" then return image end
+    return THUMB_CDN .. "/" .. image:gsub("^/", "")
+end
+
+-- ── Catalog / search ──────────────────────────────────────────────────────────
+
+local function fetchList(page, order, query, genre)
+    local offset = (page - 1) * PAGE_SIZE
+    local q = string.format(
+        '{search(x:%s,q:"%s",genre:"%s",mod:%s,hideNSFW:true,hideYaoi:true,offset:%d)'
+        .. '{rows{title,slug,image}}}',
+        SOURCE, gqlEscape(query), gqlEscape(genre or "all"), order or "POPULAR", offset)
+    local data = graphql(q)
+    local rows = data and data.search and data.search.rows or {}
+    local items = {}
+    for _, row in ipairs(rows) do
+        if row.slug and row.title then
+            table.insert(items, {
+                title = row.title,
+                url   = baseUrl .. "/manga/" .. row.slug,
+                cover = coverUrl(row.image),
+            })
+        end
+    end
+    return { items = items, hasNext = #rows >= PAGE_SIZE }
+end
+
+function getCatalogList(index)
+    return fetchList(pageOf(index), "POPULAR", "", "all")
+end
+
+function getCatalogSearch(index, query)
+    return fetchList(pageOf(index), "POPULAR", query or "", "all")
+end
+
+-- ── Filters ───────────────────────────────────────────────────────────────────
+
+local GENRES = {
+    { "all", "All" }, { "action", "Action" }, { "adventure", "Adventure" },
+    { "comedy", "Comedy" }, { "drama", "Drama" }, { "fantasy", "Fantasy" },
+    { "gender-bender", "Gender Bender" }, { "harem", "Harem" },
+    { "historical", "Historical" }, { "horror", "Horror" },
+    { "josei", "Josei" }, { "martial-arts", "Martial Arts" },
+    { "mature", "Mature" }, { "mecha", "Mecha" }, { "mystery", "Mystery" },
+    { "psychological", "Psychological" }, { "romance", "Romance" },
+    { "school-life", "School Life" }, { "sci-fi", "Sci-Fi" },
+    { "seinen", "Seinen" }, { "shoujo", "Shoujo" }, { "shounen", "Shounen" },
+    { "slice-of-life", "Slice of Life" }, { "sports", "Sports" },
+    { "supernatural", "Supernatural" }, { "tragedy", "Tragedy" },
+    { "yuri", "Yuri" },
+}
+
+function getFilterList()
+    local genreOptions = {}
+    for _, g in ipairs(GENRES) do
+        table.insert(genreOptions, { value = g[1], label = g[2] })
+    end
+    return {
+        {
+            type = "select", key = "order", label = "Order by", defaultValue = "POPULAR",
+            options = {
+                { value = "POPULAR",   label = "Popular" },
+                { value = "LATEST",    label = "Updates" },
+                { value = "ALPHABET",  label = "A-Z" },
+                { value = "NEW",       label = "New" },
+                { value = "COMPLETED", label = "Completed" },
+            }
+        },
+        {
+            type = "select", key = "genre", label = "Genre", defaultValue = "all",
+            options = genreOptions
+        },
+    }
+end
+
+function getCatalogFiltered(index, filters)
+    local order = filters["order"] or "POPULAR"
+    local genre = filters["genre"] or "all"
+    if ADULT_GENRES[genre] then genre = "all" end
+    return fetchList(pageOf(index), order, "", genre)
+end
+
+-- ── Book details ──────────────────────────────────────────────────────────────
+
+local function slugOf(bookUrl)
+    return tostring(bookUrl or ""):match("/manga/([^/?#]+)")
+        or tostring(bookUrl or ""):match("/chapter/([^/?#]+)")
+end
+
+local _detailCache = {}
+local function fetchDetail(bookUrl)
+    local slug = slugOf(bookUrl)
+    if not slug then return nil end
+    if _detailCache[slug] then return _detailCache[slug] end
+    local q = string.format(
+        '{manga(x:%s,slug:"%s"){title,slug,status,image,author,artist,genres,'
+        .. 'description,alternativeTitle,chapters{number,title,date}}}',
+        SOURCE, gqlEscape(slug))
+    local data = graphql(q)
+    local manga = data and data.manga or nil
+    if manga then _detailCache[slug] = manga end
+    return manga
+end
+
+function getBookTitle(bookUrl)
+    local d = fetchDetail(bookUrl)
+    return d and d.title or nil
+end
+
+function getBookCoverImageUrl(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d then return nil end
+    local cover = coverUrl(d.image)
+    return cover ~= "" and cover or nil
+end
+
+function getBookDescription(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d then return nil end
+    local desc = string_trim(d.description or "")
+    local alt = string_trim(d.alternativeTitle or "")
+    if alt ~= "" then
+        local names = {}
+        for part in alt:gmatch("[^;]+") do
+            local name = string_trim(part)
+            if name ~= "" then table.insert(names, "- " .. name) end
+        end
+        if #names > 0 then
+            if desc ~= "" then desc = desc .. "\n\n" end
+            desc = desc .. "Alternative Names:\n" .. table.concat(names, "\n")
+        end
+    end
+    return desc ~= "" and desc or nil
+end
+
+function getBookGenres(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d or not d.genres then return {} end
+    local genres = {}
+    for part in tostring(d.genres):gmatch("[^,]+") do
+        local g = string_trim(part)
+        if g ~= "" and not ADULT_GENRES[g:lower()] then
+            table.insert(genres, g)
+        end
+    end
+    return genres
+end
+
+function getBookAuthor(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d then return nil end
+    local author = string_trim(d.author or "")
+    return author ~= "" and author or nil
+end
+
+function getBookStatus(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d then return nil end
+    if d.status == "ongoing" then return "Ongoing" end
+    if d.status == "completed" then return "Completed" end
+    return nil
+end
+
+-- ── Chapters ──────────────────────────────────────────────────────────────────
+
+local function numStr(n)
+    local s = tostring(n)
+    s = s:gsub("%.0$", "")
+    return s
+end
+
+function getChapterList(bookUrl)
+    local slug = slugOf(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not slug or not d or not d.chapters then return {} end
+    -- API returns newest first; engine wants oldest → newest.
+    local chapters = {}
+    for i = #d.chapters, 1, -1 do
+        local ch = d.chapters[i]
+        local num = numStr(ch.number)
+        local title = string_trim(ch.title or "")
+        if title == "" then
+            title = "Chapter " .. num
+        elseif not title:find(num, 1, true) then
+            title = "Chapter " .. num .. " - " .. title
+        end
+        table.insert(chapters, {
+            title = title,
+            url   = baseUrl .. "/chapter/" .. slug .. "/chapter-" .. num,
+        })
+    end
+    return chapters
+end
+
+function getBookChaptersCount(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if d and d.chapters then return #d.chapters end
+    return nil
+end
+
+function getChapterListHash(bookUrl)
+    -- Fresh fetch (bypass cache) so update checks see new chapters.
+    local slug = slugOf(bookUrl)
+    if slug then _detailCache[slug] = nil end
+    local d = fetchDetail(bookUrl)
+    if not d or not d.chapters or #d.chapters == 0 then return nil end
+    local latest = d.chapters[1]
+    return tostring(latest.number) .. "|" .. tostring(latest.date or "")
+end
+
+-- ── Pages ─────────────────────────────────────────────────────────────────────
+
+local function pagesFromString(pagesString)
+    local ok, parsed = pcall(json_parse, pagesString)
+    if not ok or type(parsed) ~= "table" then return {} end
+    local paths = {}
+    if parsed.i and type(parsed.i) == "table" then
+        local prefix = parsed.p or ""
+        for _, p in ipairs(parsed.i) do
+            table.insert(paths, prefix .. tostring(p))
+        end
+    elseif parsed[1] then
+        for _, p in ipairs(parsed) do
+            table.insert(paths, tostring(p))
+        end
+    else
+        for _, p in pairs(parsed) do
+            if type(p) == "string" then table.insert(paths, p) end
+        end
+    end
+    local pages = {}
+    for _, path in ipairs(paths) do
+        if path:sub(1, 4) == "http" then
+            table.insert(pages, path)
+        else
+            table.insert(pages, IMG_CDN .. "/" .. path:gsub("^/", ""))
+        end
+    end
+    return pages
+end
+
+-- Encrypted chapters ("enc:v1:...") need AES-GCM the Lua engine lacks;
+-- read the rendered reader DOM instead (site client decrypts in-page).
+local function pagesFromWebView(url)
+    if type(webview_capture) ~= "function" then return {} end
+    local cap = webview_capture(url, {
+        waitFor = "img",
+        settle  = 3500,
+        capture = true,
+        probe   = true,
+        timeout = 60000,
+    })
+    local pages, seen = {}, {}
+    local function add(src)
+        if not src or src == "" or seen[src] then return end
+        if not src:find("mghcdn", 1, true) and not src:find("mghubcdn", 1, true) then
+            return
+        end
+        if src:find("thumb.", 1, true) then return end
+        seen[src] = true
+        table.insert(pages, src)
+    end
+    if type(cap) == "table" and cap.html then
+        for src in cap.html:gmatch('<img[^>]-src="([^"]+)"') do add(src) end
+    end
+    if #pages == 0 and type(cap) == "table" and type(cap.requests) == "table" then
+        for _, req in ipairs(cap.requests) do
+            local u = type(req) == "table" and req.url or req
+            if type(u) == "string"
+                and (u:find("%.webp") or u:find("%.jpg") or u:find("%.png")) then
+                add(u)
+            end
+        end
+    end
+    return pages
+end
+
+function getPageList(html, url)
+    local slug, num = tostring(url or ""):match("/chapter/([^/]+)/chapter%-([%d%.]+)")
+    if slug and num then
+        local q = string.format(
+            '{chapter(x:%s,slug:"%s",number:%s){pages,mangaID,number}}',
+            SOURCE, gqlEscape(slug), num)
+        local data = graphql(q)
+        local chapter = data and data.chapter or nil
+        if chapter and chapter.pages and chapter.pages ~= ""
+            and chapter.pages:sub(1, 6) ~= "enc:v1" then
+            local pages = pagesFromString(chapter.pages)
+            if #pages > 0 then return pages end
+        end
+    end
+    local pages = pagesFromWebView(url)
+    if #pages == 0 then
+        log_error("mangahub: no page images found for " .. tostring(url))
+    end
+    return pages
+end
+
+function getChapterText(html, url)
+    local imgs = {}
+    for _, p in ipairs(getPageList(html, url)) do
+        table.insert(imgs, '<img src="' .. p:gsub("&", "&amp;") .. '">')
+    end
+    return table.concat(imgs, "\n")
+end
