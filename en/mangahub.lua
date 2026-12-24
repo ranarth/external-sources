@@ -1,6 +1,6 @@
 id       = "mangahub"
 name     = "MangaHub"
-version  = "1.0.7"
+version  = "1.0.8"
 -- MangaHub (mangahub.io) is a GraphQL SPA behind Cloudflare; the app's CF
 -- interceptor handles the challenge on-device. API (same shape the site's
 -- own client uses):
@@ -18,9 +18,10 @@ version  = "1.0.7"
 -- Covers: https://thumb.mghcdn.com/<image>
 -- Pages:  https://imgx.mghcdn.com/<path> (pages JSON: {p=prefix,i=[...]},
 --         array, or object of paths). Some chapters return pages encrypted
---         as "enc:v1:..." (AES-GCM, key from /api/chapter-crypto); the Lua
---         engine has no AES, so those fall back to the rendered reader DOM
---         via webview_capture.
+--         as "enc:v1:<keyId>:<iv>:<tag>:<data>" (AES-GCM, key from
+-- /api/chapter-crypto), decrypted with the engine's aes_gcm_decrypt; the
+-- rendered reader DOM (webview_capture) stays as the fallback. Request flow
+-- follows the keiyoushi MangaHub extension (Apache-2.0).
 -- Adult content: hideNSFW is always true and Adult/Hentai/Ecchi genres are
 -- never offered or shown.
 baseUrl  = "https://mangahub.io"
@@ -395,8 +396,37 @@ local function pagesFromString(pagesString)
     return pages
 end
 
--- Encrypted chapters ("enc:v1:...") need AES-GCM the Lua engine lacks;
--- read the rendered reader DOM instead (site client decrypts in-page).
+-- Encrypted page list: returns the decrypted JSON string, or nil so the
+-- caller can fall back to the rendered reader.
+local function decryptPages(pages)
+    if rawget(_G, "aes_gcm_decrypt") == nil
+        or rawget(_G, "base64_decode_bytes") == nil then
+        return nil
+    end
+    local keyId, iv, tag, data = pages:match("^enc:v1:([^:]+):([^:]+):([^:]+):([^:]+)$")
+    if not keyId then return nil end
+    local r = http_get(baseUrl .. "/api/chapter-crypto", { headers = {
+        ["Accept"] = "application/json",
+        ["Referer"] = baseUrl .. "/",
+    } })
+    if not r.success then
+        log_error("mangahub: chapter-crypto failed code=" .. tostring(r.code))
+        return nil
+    end
+    local ok, params = pcall(json_parse, r.body)
+    if not ok or type(params) ~= "table" then return nil end
+    local key = type(params.keys) == "table" and params.keys[keyId] or nil
+    if not key and (params.keyId == nil or params.keyId == keyId) then
+        key = params.key
+    end
+    if type(key) ~= "string" then return nil end
+    local rawKey, rawIv = base64_decode_bytes(key), base64_decode_bytes(iv)
+    local rawData, rawTag = base64_decode_bytes(data), base64_decode_bytes(tag)
+    if not (rawKey and rawIv and rawData and rawTag) then return nil end
+    return aes_gcm_decrypt(rawKey, rawIv, rawData, rawTag)
+end
+
+-- Last resort: read the rendered reader DOM (site client decrypts in-page).
 local function pagesFromWebView(url)
     if type(webview_capture) ~= "function" then return {} end
     local cap = webview_capture(url, {
@@ -439,9 +469,12 @@ function getPageList(html, url)
             SOURCE, gqlEscape(slug), num)
         local data = graphql(q)
         local chapter = data and data.chapter or nil
-        if chapter and chapter.pages and chapter.pages ~= ""
-            and chapter.pages:sub(1, 6) ~= "enc:v1" then
-            local pages = pagesFromString(chapter.pages)
+        local list = chapter and chapter.pages or nil
+        if list and list:sub(1, 6) == "enc:v1" then
+            list = decryptPages(list)
+        end
+        if list and list ~= "" then
+            local pages = pagesFromString(list)
             if #pages > 0 then return pages end
         end
     end
