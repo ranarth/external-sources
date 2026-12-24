@@ -182,6 +182,14 @@ sources:
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/lunoxscans.png"
     language: "en"
     requires: ["urls", "catalog", "fetch", "meta", "content"]
+  - id: "mangahub"
+    name: "MangaHub"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/en/mangahub.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
+    language: "en"
+    content_type: "manga"
+    requires: ["catalog"]
   - id: "mangakakalot"
     name: "MangaKakalot"
     version: "1.0.2"
