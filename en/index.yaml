@@ -88,6 +88,14 @@ sources:
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/chrysanthemumgarden.png"
     language: "en"
     requires: ["catalog"]
+  - id: "comix"
+    name: "Comix"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/en/comix.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/comix.png"
+    language: "en"
+    content_type: "manga"
+    requires: ["catalog"]
   - id: "cotereader"
     name: "COTE Reader"
     version: "1.0.0"
