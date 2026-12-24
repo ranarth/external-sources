@@ -1,6 +1,6 @@
 id       = "comix"
 name     = "Comix"
-version  = "1.0.2"
+version  = "1.0.3"
 -- Mirrors: comix.li (primary), comix.st, comix.ws — same backend/ids.
 -- The JSON API (/api/v1/*) requires a per-request signature minted by the
 -- site's obfuscated client (key material is only readable by executing its
@@ -9,13 +9,16 @@ version  = "1.0.2"
 -- JSON embedded in pages, and chapter list / page images from the rendered
 -- DOM via webview_capture (the site's own client does the signing in-page).
 --
--- Capture budget matters: the host allows only 4 webview captures per
--- minute (1 concurrent). The 1.0.1 mirror fallback burned up to 3 captures
--- per chapter list and 4 per chapter, so a normal browse -> book -> chapter
+-- Capture budget matters: older hosts allowed only 4 webview captures per
+-- minute (1 concurrent) and returned nil over the limit; newer hosts queue
+-- (12/minute). The 1.0.1 mirror fallback burned up to 3 captures per
+-- chapter list and 4 per chapter, so a normal browse -> book -> chapter
 -- flow hit the limit and got nil captures back ("episodes 0", "failed to
 -- load page"). Keep captures to ONE per operation on the book/chapter's own
 -- host, fall back to a second mirror only when the first yields nothing
--- usable, and cache chapter/page results for the session.
+-- usable, and cache chapter/page results for the session. Failures raise a
+-- specific error instead of an empty list, so "host limit/timeout" is
+-- distinguishable from "site returned a shell" in the reader.
 baseUrl  = "https://comix.li/"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/comix.png"
@@ -119,8 +122,13 @@ end
 -- Rendered DOM via the app WebView (site client signs API calls itself).
 -- NOTE: host selector validation rejects "/" and "^", so waitFor selectors
 -- must avoid them (a[href^="/title/"] silently returns nil from the host).
+local _lastCaptureNote = nil
+
 local function captureOnce(host, path, waitFor, settle, clicks)
-    if type(webview_capture) ~= "function" then return nil end
+    if type(webview_capture) ~= "function" then
+        _lastCaptureNote = "webview_capture is not available in this app version"
+        return nil
+    end
     local cap = webview_capture(host .. path, {
         waitFor = waitFor,
         clicks  = clicks,
@@ -129,9 +137,25 @@ local function captureOnce(host, path, waitFor, settle, clicks)
         probe   = true,
         timeout = 60000,
     })
-    if type(cap) == "table" and cap.html and cap.html ~= "" then
+    if type(cap) ~= "table" then
+        -- Host returned nil: launch limit, timeout, or a blocked/challenged
+        -- page. NOT the same as "the chapter has no pages".
+        _lastCaptureNote = "the app returned no capture (capture limit or timeout); wait a minute and retry"
+        return nil
+    end
+    -- A capture whose DOM read timed out can still carry every image
+    -- request the reader made; discarding it for empty html threw away
+    -- exactly the pages we came for.
+    local hasHtml = cap.html and cap.html ~= ""
+    local hasRequests = type(cap.requests) == "table" and #cap.requests > 0
+    local hasSteps = type(cap.steps) == "table" and #cap.steps > 0
+    if hasHtml or hasRequests or hasSteps then
+        if not hasHtml then
+            _lastCaptureNote = "capture had no DOM, only recorded requests"
+        end
         return cap
     end
+    _lastCaptureNote = "capture was empty (site shell or challenge page)"
     return nil
 end
 
@@ -139,6 +163,7 @@ end
 -- first capture is unusable per `accept(cap)` (shell/WAF page), and never a
 -- third — see the capture-budget note at the top. Returns cap, host.
 local function captureSmart(path, preferred, waitFor, settle, accept)
+    _lastCaptureNote = nil
     local fallback, fallbackHost = nil, preferred
     local order = hostOrder(preferred)
     for i = 1, math.min(2, #order) do
@@ -148,6 +173,9 @@ local function captureSmart(path, preferred, waitFor, settle, accept)
             if not accept or accept(cap) then return cap, host end
             if not fallback then fallback, fallbackHost = cap, host end
         end
+    end
+    if fallback then
+        _lastCaptureNote = "the rendered page had none of the expected content (site shell or challenge page)"
     end
     return fallback, fallbackHost
 end
@@ -361,8 +389,12 @@ function getChapterList(bookUrl)
         ".mchap-row__primary", 5000,
         function(c) return #chaptersFromCapture(c, HOSTS[1]) > 0 end)
     local chapters = chaptersFromCapture(cap, host)
-    if #chapters > 0 then _chapterCache[path] = chapters end
-    return chapters
+    if #chapters > 0 then
+        _chapterCache[path] = chapters
+        return chapters
+    end
+    error("Comix: could not load the chapter list — "
+        .. (_lastCaptureNote or "no chapter rows in the rendered page"), 0)
 end
 
 function getBookChaptersCount(bookUrl)
@@ -418,14 +450,21 @@ local function collectPages(cap, host, sink)
         if v and (not total or v > total) then total = v end
     end
     for tag in dom:gmatch("<img[^>]*>") do
-        if tag:find("rpage%-page__img") then
-            local num = tonumber(tag:match('alt="Page (%d+)"') or "")
+        local num = tonumber(tag:match('alt="Page (%d+)"') or "")
+        -- Reader imgs (rpage-page__img), plus any img the site labels
+        -- "Page N" if the class name ever changes.
+        if tag:find("rpage%-page__img") or num then
             local src = tag:match('src="([^"]+)"')
                 or tag:match("src='([^']+)'")
                 or tag:match('data%-src="([^"]+)"')
             if not src then
                 local srcset = tag:match('srcset="([^"]+)"')
-                if srcset then src = srcset:match("^%s*(%S+)") end
+                if srcset then
+                    -- Last srcset entry is the largest rendition.
+                    for entry in srcset:gmatch("[^,]+") do
+                        src = entry:match("^%s*(%S+)") or src
+                    end
+                end
             end
             add(src, num)
         end
@@ -433,15 +472,38 @@ local function collectPages(cap, host, sink)
     -- Recorded image requests: every page img the session actually loaded,
     -- including windows that have since unmounted. Appended after the
     -- numbered DOM pages; only used for pages the DOM no longer shows.
+    local function addRequest(u)
+        if type(u) == "string"
+            and (u:find("%.webp") or u:find("%.jpg") or u:find("%.jpeg")
+                or u:find("%.png") or u:find("%.avif")) then
+            -- Parenthesized: gsub also returns a count, which add()
+            -- would otherwise take as the page number.
+            add((u:gsub("\\/", "/")))
+        end
+    end
     if cap and type(cap.requests) == "table" then
         for _, req in ipairs(cap.requests) do
-            local u = type(req) == "table" and req.url or req
-            if type(u) == "string"
-                and (u:find("%.webp") or u:find("%.jpg") or u:find("%.jpeg")
-                    or u:find("%.png") or u:find("%.avif")) then
-                add(u)
+            addRequest(type(req) == "table" and req.url or req)
+        end
+    end
+    -- Per-click step deltas (same requests, but present even if a host
+    -- build truncates the flat list).
+    if cap and type(cap.steps) == "table" then
+        for _, step in ipairs(cap.steps) do
+            if type(step) == "table" and type(step.requests) == "table" then
+                for _, req in ipairs(step.requests) do
+                    addRequest(type(req) == "table" and req.url or req)
+                end
             end
         end
+    end
+    -- Probe fetch/XHR bodies: when the chapter API answer is not
+    -- encrypted, page image URLs appear in it verbatim.
+    if cap and type(cap.probe) == "string" then
+        for u in cap.probe:gmatch('(https?:[^"\\ ]+%.webp[^"\\ ]*)') do addRequest(u) end
+        for u in cap.probe:gmatch('(https?:[^"\\ ]+%.jpe?g[^"\\ ]*)') do addRequest(u) end
+        for u in cap.probe:gmatch('(https?:[^"\\ ]+%.png[^"\\ ]*)') do addRequest(u) end
+        for u in cap.probe:gmatch('(https?:[^"\\ ]+%.avif[^"\\ ]*)') do addRequest(u) end
     end
     return total
 end
@@ -513,8 +575,12 @@ function getPageList(html, url)
         collectPages(cap2, host, sink)
         pages = sinkPages(sink, total)
     end
-    if #pages > 0 then _pageCache[path] = pages end
-    return pages
+    if #pages > 0 then
+        _pageCache[path] = pages
+        return pages
+    end
+    error("Comix: could not load chapter pages — "
+        .. (_lastCaptureNote or "no page images in the rendered reader"), 0)
 end
 
 function getChapterText(html, url)
