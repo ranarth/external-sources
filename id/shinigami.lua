@@ -6,7 +6,7 @@ version  = "1.0.0"
 -- Data diambil dari API, jadi rotasi domain web tidak memutus plugin.
 baseUrl  = "https://s2.shinigami.mx/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/shinigami.webp"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/shinigami.webp"
 content_type = "manga"
 
 -- ── Guard: old app builds without require_lib ────────────────────────────────

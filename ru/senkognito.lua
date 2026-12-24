@@ -7,7 +7,7 @@ name     = "Senkognito"
 version  = "1.1.0"
 baseUrl  = "https://senkognito.com/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/senkognito.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/senkognito.png"
 content_type = "manga"
 
 local CONFIG = {

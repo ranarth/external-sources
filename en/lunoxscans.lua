@@ -9,7 +9,7 @@ name     = "Lunox Novels"
 version  = "1.0.1"
 baseUrl  = "https://lunoxscans.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/lunoxscans.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/lunoxscans.png"
 
 -- ── Hélpers ───────────────────────────────────────────────────────────────────
 

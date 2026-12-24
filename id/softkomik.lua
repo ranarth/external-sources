@@ -5,7 +5,7 @@ name     = "Softkomik"
 version  = "1.0.0"
 baseUrl  = "https://softkomik.app/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/softkomik.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/softkomik.png"
 content_type = "manga"
 
 -- Situs Next.js (SSR). Katalog (/komik/list, /komik/library) dan pencarian

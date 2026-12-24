@@ -4,7 +4,7 @@ name     = "NovelGratis"
 version  = "1.0.0"
 baseUrl  = "https://novelgratis.com"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelgratis.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelgratis.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

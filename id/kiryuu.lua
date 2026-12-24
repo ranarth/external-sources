@@ -5,7 +5,7 @@ name     = "Kiryuu"
 version  = "1.0.0"
 baseUrl  = "https://kiryuu.net/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kiryuu.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/kiryuu.png"
 content_type = "manga"
 
 -- Kiryuu is a Laravel + Inertia site: every page embeds its data as JSON

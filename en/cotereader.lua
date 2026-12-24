@@ -8,7 +8,7 @@ name     = "COTE Reader"
 version  = "1.0.0"
 baseUrl  = "https://cote-reader.me"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/cotereader.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/cotereader.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

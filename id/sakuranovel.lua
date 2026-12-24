@@ -4,7 +4,7 @@ name     = "SakuraNovel"
 version  = "1.0.0"
 baseUrl  = "https://sakuranovel.id/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sakuranovel.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/sakuranovel.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

@@ -3,7 +3,7 @@ name     = "Desu"
 version  = "1.1.4"
 baseUrl  = "https://desu.uno/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/desu.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/desu.png"
 content_type = "manga"
 
 -- Источник манги/манхвы на русском (JSON API /api/manga/). Главы — это

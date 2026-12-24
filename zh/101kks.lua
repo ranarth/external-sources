@@ -4,7 +4,7 @@ name     = "101看書"
 version  = "1.0.1"
 baseUrl  = "https://101kks.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/101kks.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/101kks.png"
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
 

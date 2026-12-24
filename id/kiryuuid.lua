@@ -7,7 +7,7 @@ version  = "1.0.0"
 -- kiru/v2, jadi rotasi subdomain baca adalah satu-satunya titik rapuh.
 baseUrl  = "https://v8.kiryuu.to/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kiryuuid.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/kiryuuid.png"
 content_type = "manga"
 
 -- ── Guard: old app builds without require_lib ────────────────────────────────

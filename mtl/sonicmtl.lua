@@ -3,7 +3,7 @@ name     = "Sonic MTL"
 version  = "1.8.2"
 baseUrl  = "https://www.sonicmtl.com"
 language = "Mtl"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sonicmtl.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/sonicmtl.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@ name     = "NovelNice"
 version  = "1.4.5"
 baseUrl  = "https://novelnice.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelnice.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelnice.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

@@ -7,7 +7,7 @@ name     = "MangaLib"
 version  = "1.1.0"
 baseUrl  = "https://mangalib.me/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangalib.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/mangalib.png"
 content_type = "manga"
 
 -- TipTap/ProseMirror node -> plain text; used by getBookDescription for

@@ -21,7 +21,7 @@ version  = "1.0.3"
 -- distinguishable from "site returned a shell" in the reader.
 baseUrl  = "https://comix.li/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/comix.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/comix.png"
 content_type = "manga"
 
 local HOSTS = { "https://comix.li", "https://comix.st", "https://comix.ws" }

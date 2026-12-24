@@ -5,7 +5,7 @@ version = "1.0.3"
 baseUrl  = "https://www.piaotia.com"
 language = "zh"
 charset  = "GBK"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/piaotia.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/piaotia.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

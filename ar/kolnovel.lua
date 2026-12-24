@@ -13,7 +13,7 @@ name     = "KOLNOVEL"
 version  = "1.0.1"
 baseUrl  = "https://kolnovel.com"
 language = "ar"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kolnovel.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/kolnovel.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────
 

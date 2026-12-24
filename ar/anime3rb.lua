@@ -13,7 +13,7 @@ name         = "Anime3rb"
 version      = "1.1.1"
 baseUrl      = "https://anime3rb.com"
 language     = "ar"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/anime3rb.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/anime3rb.png"
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level
 -- error would drop it from the source list) and fail with a visible

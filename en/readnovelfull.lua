@@ -4,7 +4,7 @@ name     = "ReadNovelFull"
 version  = "1.1.2"
 baseUrl  = "https://readnovelfull.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/readnovelfull.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/readnovelfull.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

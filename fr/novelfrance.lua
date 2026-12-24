@@ -4,7 +4,7 @@ name     = "NovelFrance"
 version  = "1.0.10"
 baseUrl  = "https://novelfrance.fr"
 language = "fr"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelfrance.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelfrance.png"
 
 -- ── Хелперы ──────────────────────────────────────────────────────────────────
 

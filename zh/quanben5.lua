@@ -4,7 +4,7 @@ name     = "Quanben5"
 version  = "1.0.6"
 baseUrl  = "https://big5.quanben5.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/quanben5.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/quanben5.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

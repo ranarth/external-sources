@@ -3,7 +3,7 @@ name     = "VoraToon"
 version  = "1.0.3"
 baseUrl  = "https://14.voratoon.com/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/voratoon.webp"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/voratoon.webp"
 content_type = "manga"
 
 -- ── Guard: old app builds without require_lib ────────────────────────────────

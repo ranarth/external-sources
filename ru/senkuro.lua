@@ -7,7 +7,7 @@ name     = "Senkuro"
 version  = "1.1.0"
 baseUrl  = "https://senkuro.me/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/senkuro.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/senkuro.png"
 content_type = "manga"
 
 local CONFIG = {

@@ -39,7 +39,7 @@ name     = "FuckNovelpia"
 version  = "1.0.1"
 baseUrl  = "https://fucknovelpia.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/fucknovelpia.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/fucknovelpia.png"
 
 -- getCatalogFiltered reads filters._query, so search+filter is one call.
 search_filters = true

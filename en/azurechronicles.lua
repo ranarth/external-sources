@@ -31,7 +31,7 @@ name = "Azure Chronicles"
 version = "1.0.0"
 baseUrl = "https://azurechronicles.com"
 language = "en"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/azurechronicles.png"
+icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/azurechronicles.png"
 search_filters = true
 referer = "https://azurechronicles.com/"
 

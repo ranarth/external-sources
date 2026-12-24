@@ -4,7 +4,7 @@ name     = "Sto9"
 version = "1.0.7"
 baseUrl  = "https://sto9.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sto9.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/sto9.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

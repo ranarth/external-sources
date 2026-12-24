@@ -4,7 +4,7 @@ name     = "AllNovel"
 version  = "1.0.7"
 baseUrl  = "https://allnovel.org/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/allnovel.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/allnovel.png"
 -- status = "dead"  -- домен allnovel.org мёртв: редиректит на novelfull.com,
 --                    который покрыт отдельным плагином en/novelfull.lua
 status   = "dead"

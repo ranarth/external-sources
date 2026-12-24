@@ -4,7 +4,7 @@ name     = "Fiction Zone"
 version  = "1.1.2"
 baseUrl  = "https://fictionzone.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/fictionzone.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/fictionzone.png"
 
 -- ── Хелперы ──
 

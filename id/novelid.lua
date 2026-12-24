@@ -4,7 +4,7 @@ name     = "NovelID"
 version  = "1.0.0"
 baseUrl  = "https://novelid.org"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelid.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelid.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

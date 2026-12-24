@@ -8,7 +8,7 @@ name = "TomatoMTL"
 version = "1.1.2"
 baseUrl = "https://tomatomtl.com"
 language = "MTL"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/tomatomtl.png"
+icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/tomatomtl.png"
 
 -- GUARD: old app builds without the engine APIs (base64_decode_bytes/aes_decrypt).
 -- Called from every public function; show_error is async in prod, hence the

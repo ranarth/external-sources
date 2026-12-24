@@ -34,7 +34,7 @@ version      = "1.0.2"
 baseUrl      = "https://sololatino.net"
 language     = "es"
 content_type = "video"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sololatino.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/sololatino.png"
 search_filters = true
 
 local PAGE_TIMEOUT  = 15000

@@ -4,7 +4,7 @@ name     = "NovelHi"
 version  = "1.1.1"
 baseUrl  = "https://novelhi.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelhi.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelhi.png"
 
 -- =====================================================================
 -- GUARD: old app builds without require_lib / libs/text.

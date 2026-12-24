@@ -3,7 +3,7 @@ name     = "MVLEMPYR"
 version  = "1.0.8"
 baseUrl  = "https://www.mvlempyr.io"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mvlempyr.webp"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/mvlempyr.webp"
 
 local chapSite = "https://chap.heliosarchive.online/"
 

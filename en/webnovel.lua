@@ -10,7 +10,7 @@ name         = "WebNovel"
 version      = "2.0.3"
 baseUrl      = "https://www.webnovel.com/"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/webnovel.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/webnovel.png"
 
 function getUserAgentPreset()
   return "Chrome Desktop"

@@ -4,7 +4,7 @@ sources:
   - id: "novelfrance"
     name: "NovelFrance"
     version: "1.0.10"
-    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/fr/novelfrance.lua"
-    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelfrance.png"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/fr/novelfrance.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelfrance.png"
     language: "fr"
     requires: ["urls", "catalog"]

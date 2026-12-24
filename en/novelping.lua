@@ -4,7 +4,7 @@ name      = "Novel Ping"
 version   = "1.0.3"
 baseUrl   = "https://novelping.com/"
 language  = "en"
-icon      = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelping.png"
+icon      = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelping.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

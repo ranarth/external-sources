@@ -6,7 +6,7 @@ name = "WTR-LAB"
 version = "1.2.2"
 baseUrl = "https://wtr-lab.com/"
 language = "MTL"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/wtr-lab.png"
+icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/wtr-lab.png"
 description = "Machine-translated novels (wtr-lab.com). AI, raw (web), and Web+ translation modes, full novel-finder filters. If a 'Security Check' error appears, open any chapter of the book in the integrated browser, complete the verification, then retry."
 
 -- GUARD: old app builds without the engine APIs (base64_decode_bytes/aes_gcm_decrypt).

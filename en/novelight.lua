@@ -4,7 +4,7 @@ name     = "Novelight"
 version  = "1.0.10"
 baseUrl  = "https://novelight.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelight.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelight.png"
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
 

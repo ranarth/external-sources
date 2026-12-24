@@ -27,7 +27,7 @@ name         = "DaoTekno"
 version      = "1.0.0"
 baseUrl      = "https://daotekno.com/"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/daotekno.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/daotekno.png"
 
 -- ── Helpers ──────────────────────────────────────────────────────────────────
 

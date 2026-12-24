@@ -15,7 +15,7 @@ language     = "id"
 content_type = "video"
 -- Иконка — favicon сайта (проверен 200): она квадратная (150x150),
 -- в отличие от логотипа 270x50.
-icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/anichin.png"
+icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/anichin.png"
 
 local CATALOG = baseUrl .. "/anime/"
 local SEARCH  = baseUrl .. "/?s="

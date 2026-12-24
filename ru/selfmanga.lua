@@ -7,7 +7,7 @@ name     = "SelfManga"
 version  = "1.1.0"
 baseUrl  = "https://1.selfmanga.live"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/readmanga.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/readmanga.png"
 content_type = "manga"
 
 local CONFIG = {

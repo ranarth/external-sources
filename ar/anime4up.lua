@@ -6,7 +6,7 @@ name         = "Anime4Up"
 version      = "1.1.3"
 baseUrl      = "https://w1.anime4up.rest"
 language     = "ar"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/anime4up.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/anime4up.png"
 -- Обход Cloudflare включён для всех запросов к базовому домену:
 -- движок решает челлендж в скрытом WebView и печёт cf_clearance.
 cf_options   = { whitelist = false }

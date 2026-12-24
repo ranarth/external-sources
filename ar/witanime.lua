@@ -7,7 +7,7 @@ name         = "WitAnime"
 version      = "1.1.3"
 baseUrl      = "https://witanime.site"
 language     = "ar"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/witanime.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/witanime.png"
 
 local EPISODE_MARK = "الحلقة" -- арабская метка «серия» в заголовках эпизодов
 

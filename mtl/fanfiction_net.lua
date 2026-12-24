@@ -9,7 +9,7 @@ id             = "fanfiction_net"
 name           = "FanFiction.net"
 version        = "1.0.0"
 language       = "mtl"
-icon           = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/fanfiction_net.png"
+icon           = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/fanfiction_net.png"
 charset        = "UTF-8"
 search_filters = true
 

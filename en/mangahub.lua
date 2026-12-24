@@ -25,7 +25,7 @@ version  = "1.0.3"
 -- never offered or shown.
 baseUrl  = "https://mangahub.io"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangahub.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/mangahub.png"
 content_type = "manga"
 
 local THUMB_CDN = "https://thumb.mghcdn.com"

@@ -11,7 +11,7 @@ name     = "Baka-Tsuki"
 version  = "1.0.0"
 baseUrl  = "https://www.baka-tsuki.org/project"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/bakatsuki.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/bakatsuki.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

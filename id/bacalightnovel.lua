@@ -4,7 +4,7 @@ name     = "Baca Lightnovel"
 version  = "1.1.1"
 baseUrl  = "https://bacalightnovel.co/"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/bacalightnovel.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/bacalightnovel.png"
 
 -- ── Guard: old app builds without require_lib ────────────────────────────────
 -- Top-level must load without require_lib (otherwise the plugin silently

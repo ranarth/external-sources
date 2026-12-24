@@ -8,7 +8,7 @@ name        = "AniLiberty"
 version     = "1.0.1"
 baseUrl     = "https://aniliberty.top"
 language    = "ru"
-icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/aniliberty.png"
+icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/aniliberty.png"
 
 local API = baseUrl .. "/api/v1"
 -- Максимум, который принимает каталог (100 → HTTP 422)

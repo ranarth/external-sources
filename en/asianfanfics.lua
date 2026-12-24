@@ -6,7 +6,7 @@ name     = "Asianfanfics"
 version  = "1.0.0"
 baseUrl  = "https://www.asianfanfics.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/asianfanfics.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/asianfanfics.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

@@ -4,7 +4,7 @@ name     = "Novel Arrow"
 version  = "1.0.7"
 baseUrl  = "https://novelarrow.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelarrow.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelarrow.png"
 
 -- ── Константы ─────────────────────────────────────────────────────────────────
 

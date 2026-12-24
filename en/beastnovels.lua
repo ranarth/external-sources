@@ -8,7 +8,7 @@ name     = "Beast Novels"
 version  = "1.0.0"
 baseUrl  = "https://beastnovels.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/beastnovels.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/beastnovels.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

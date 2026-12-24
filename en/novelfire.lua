@@ -7,7 +7,7 @@ name     = "NovelFire"
 version  = "1.1.1"
 baseUrl  = "https://novelfire.net"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelfire.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelfire.png"
 
 local CONFIG = {
     baseUrl = baseUrl,

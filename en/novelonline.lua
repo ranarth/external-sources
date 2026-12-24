@@ -4,7 +4,7 @@ name     = "NovelOnline"
 version  = "1.0.0"
 baseUrl  = "https://novelsonline.org"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelonline.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/novelonline.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

@@ -12,7 +12,7 @@ name     = "Ranovel"
 version  = "1.0.1"
 baseUrl  = "https://ranovel.com"
 language = "Mtl"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ranovel.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/ranovel.png"
 
 -- ── Hélpers ───────────────────────────────────────────────────────────────────
 

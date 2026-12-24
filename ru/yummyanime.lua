@@ -10,7 +10,7 @@ name        = "YummyAnime"
 version     = "1.1.1"
 baseUrl     = "https://ru.yummyani.me"
 language    = "ru"
-icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/yummyanime.png"
+icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/yummyanime.png"
 
 -- ── GUARD: старые сборки приложения без require_lib/либ и base64_decode ──
 -- Top-level обязан загрузиться без новых API (иначе плагин молча исчезает

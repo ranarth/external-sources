@@ -4,7 +4,7 @@ name         = "MangaKakalot"
 version      = "1.0.2"
 baseUrl      = "https://www.mangakakalot.gg"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangakakalot.png"
+icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/mangakakalot.png"
 content_type = "manga"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────

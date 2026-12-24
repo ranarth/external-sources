@@ -17,7 +17,7 @@ name     = "Ranobes"
 version  = "1.1.3"
 baseUrl  = "https://ranobes.net"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ranobes.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/ranobes.png"
 
 -- `whitelist = true` disables ALL engine detection (verdict=none): the captcha 503 was returned as
 -- content and the reader never offered to solve it. Trigger markers make the engine recognise the

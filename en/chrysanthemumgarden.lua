@@ -4,7 +4,7 @@ name     = "Chrysanthemum Garden"
 version  = "1.0.0"
 baseUrl  = "https://chrysanthemumgarden.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/chrysanthemumgarden.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/chrysanthemumgarden.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

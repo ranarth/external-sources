@@ -4,7 +4,7 @@ name     = "Royal Road"
 version  = "1.1.8"
 baseUrl  = "https://www.royalroad.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/royalroad.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/royalroad.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

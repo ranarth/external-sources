@@ -4,7 +4,7 @@ name     = "Grensia"
 version  = "1.0.0"
 baseUrl  = "https://grensia.blogspot.com"
 language = "id"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/grensia.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/grensia.png"
 
 local libErr = nil
 local HAS_LIBS = type(require_lib) == "function"

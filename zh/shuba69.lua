@@ -4,7 +4,7 @@ name     = "69shuba"
 version  = "1.0.4"
 baseUrl  = "https://www.69shuba.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/69shuba.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/fix/mangahub-api/icons/69shuba.png"
 charset  = "GBK"
 
 -- ── Вспомогательные функции ─────────────────────────────────────────────────
