@@ -97,6 +97,14 @@ sources:
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sakuranovel.png"
     language: "id"
     requires: ["catalog"]
+  - id: "shinigami"
+    name: "Shinigami"
+    version: "1.0.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/shinigami.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/shinigami.webp"
+    language: "id"
+    content_type: "manga"
+    requires: ["catalog"]
   - id: "voratoon"
     name: "VoraToon"
     version: "1.0.2"
