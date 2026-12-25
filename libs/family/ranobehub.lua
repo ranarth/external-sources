@@ -131,6 +131,25 @@ function M.getBookCoverImageUrl(config, bookUrl)
     return absUrl(config, src)
 end
 
+function M.getBookAuthor(config, bookUrl)
+    -- Verified live 2026-12-26 on ranobehub.org and ranobe.space:
+    -- .book-author-byline holds a.book-credit-chip.is-author chips
+    -- (href=/author/<id>) whose <strong> is the author name; the
+    -- avatar fallback letter inside the chip is not part of it.
+    local r = http_get(bookUrl)
+    if not r.success then return nil end
+    local names, seen = {}, {}
+    for _, el in ipairs(html_select(r.body, "a.book-credit-chip.is-author strong") or {}) do
+        local name = string_clean(el.text)
+        if name ~= "" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
+end
+
 function M.getBookDescription(config, bookUrl)
     local r = http_get(bookUrl)
     if not r.success then return nil end

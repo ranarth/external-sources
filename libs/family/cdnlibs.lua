@@ -55,7 +55,8 @@ local DETAIL_FIELDS = "fields[]=eng_name&fields[]=otherNames&fields[]=summary&fi
 local ENTRY_POINTS = {
     "getCatalogList", "getCatalogSearch", "getCatalogFiltered",
     "getBookTitle", "getBookCoverImageUrl", "getBookDescription",
-    "getBookGenres", "getBookRating", "getBookStatus", "getBookLastUpdate",
+    "getBookAuthor", "getBookGenres", "getBookRating", "getBookStatus",
+    "getBookLastUpdate",
     "getChapterList", "getChapterListHash", "getPageList", "getChapterText",
 }
 
@@ -522,6 +523,31 @@ function M.setup(cfg)
         end
         if type(summary) == "string" and trim(summary) ~= "" then return trim(summary) end
         return nil
+    end
+
+    function api.getBookAuthor(bookUrl)
+        -- fields[]=authors is part of the SPA detail request
+        -- (DETAIL_FIELDS above); live check from the sandbox hit a
+        -- DDoS-Guard 403, so the item shape is handled defensively:
+        -- a string, or a table with name / rus_name. Artists are a
+        -- separate field and are deliberately not used as author.
+        local data = fetchBookBySlug(bookUrl, "?fields[]=authors")
+        if not data or type(data.authors) ~= "table" then return nil end
+        local names, seen = {}, {}
+        for _, a in ipairs(data.authors) do
+            local name
+            if type(a) == "string" then name = a
+            elseif type(a) == "table" then name = a.name or a.rus_name end
+            if type(name) == "string" then
+                name = clean(name)
+                if name ~= "" and not seen[name] then
+                    seen[name] = true
+                    names[#names + 1] = name
+                end
+            end
+        end
+        if #names == 0 then return nil end
+        return table.concat(names, ", ")
     end
 
     function api.getBookGenres(bookUrl)

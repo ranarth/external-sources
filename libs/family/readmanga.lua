@@ -266,6 +266,44 @@ function M.getBookDescription(config, bookUrl)
     return desc and string_trim(desc) or ""
 end
 
+function M.getBookAuthor(config, bookUrl)
+    local body = fetchMangaDetails(config, bookUrl)
+    if not body then return nil end
+    -- Verified live 2026-12-26: cr-hero person blocks carry a role
+    -- label (Автор / Сценаристы on readmanga, Автор on selfmanga and
+    -- seimanga; Художник is a separate block and is not the author).
+    -- The blocks repeat in the persons tab, so names are deduped.
+    local names, seen = {}, {}
+    local function add(name)
+        name = name and string_clean(name) or ""
+        if name ~= "" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    for _, block in ipairs(html_select(body, ".cr-main-person-item") or {}) do
+        local roleEl = html_select_first(block.html, ".cr-main-person-item__role")
+        local role = roleEl and string_clean(roleEl.text) or ""
+        if role == "Автор" or role == "Авторы"
+            or role == "Сценарист" or role == "Сценаристы" then
+            for _, a in ipairs(html_select(block.html, ".cr-main-person-item__name a") or {}) do
+                add(a.text)
+            end
+        end
+    end
+    if #names == 0 then
+        -- Old markup (rumix, verified live): Сценарист: label with
+        -- span.elem_screenwriter > a.person-link; Художник: is
+        -- span.elem_illustrator and is not used.
+        for _, a in ipairs(html_select(body,
+            "span.elem_screenwriter a.person-link, span.elem_author a.person-link") or {}) do
+            add(a.text)
+        end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
+end
+
 function M.getBookGenres(config, bookUrl)
     local body = fetchMangaDetails(config, bookUrl)
     if not body then return {} end
