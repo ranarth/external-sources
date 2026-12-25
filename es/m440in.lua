@@ -4,11 +4,11 @@
 
 id       = "m440in"
 name     = "M440"
-version  = "1.1.1"
+version  = "1.1.2"
 baseUrl  = "https://m440.in"
 language = "es"
 content_type = "manga"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/m440in.png"
+icon = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/m440in.png"
 
 -- GUARD: старые сборки приложения без движковых API (md5/aes_decrypt) и
 -- без require_lib (общие библиотеки). Вызывается из каждой публичной функции;
@@ -342,6 +342,24 @@ function getBookDescription(bookUrl)
     local meta = html_attr(body, "meta[name='description']", "content")
     if meta ~= "" then return string_trim(meta) end
     return nil
+end
+
+-- Autor: <dt>Autor</dt><dd><a href=".../manga-list/author/<name>">Name</a></dd>
+-- (verificado en /manga/blue-lock: Kaneshiro Muneyuki; el artista va en
+-- /manga-list/artist/ y no se mezcla).
+function getBookAuthor(bookUrl)
+    ensureEngine()
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local names, seen = {}, {}
+    for _, a in ipairs(html_select(body, "a[href*='/manga-list/author/']")) do
+        local name = string_clean(a.text)
+        if name ~= "" and not seen[name] then
+            seen[name] = true
+            table.insert(names, name)
+        end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
 end
 
 function getBookGenres(bookUrl)
