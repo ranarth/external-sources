@@ -1,6 +1,6 @@
 id       = "voratoon"
 name     = "VoraToon"
-version  = "1.0.3"
+version  = "1.0.4"
 baseUrl  = "https://14.voratoon.com/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/voratoon.webp"
@@ -235,6 +235,26 @@ function getBookDescription(bookUrl)
     if not html then return nil end
     local text = html:match('<p class="synopsis synopsis%-desktop">([^<]+)</p>')
     if text and text ~= "" then return string_trim(decodeEntities(text)) end
+    return nil
+end
+
+function getBookAuthor(bookUrl)
+    local slug = slugFromUrl(bookUrl)
+    if not slug then return nil end
+    local html = fetchSeriesPage(slug)
+    if not html then return nil end
+    -- Visible info row: <div class="info-list-item"><span>✎ Author</span><strong>NAME</strong></div>
+    local author = html:match('info%-list%-item"><span>[^<]*Author</span><strong>([^<]+)</strong>')
+    -- Fallbacks: article:author meta, then JSON-LD Person name.
+    if not author or author == "" then
+        author = html:match('property="article:author" content="([^"]+)"')
+    end
+    if not author or author == "" then
+        author = html:match('"author":%{"@type":"Person","name":"([^"]+)"%}')
+    end
+    if author and author ~= "" and author ~= "VoraToon" then
+        return string_trim(decodeEntities(author))
+    end
     return nil
 end
 
