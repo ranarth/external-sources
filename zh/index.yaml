@@ -30,13 +30,6 @@ sources:
     language: "zh"
     content_type: "manga"
     requires: ["urls", "catalog", "fetch"]
-  - id: "biquge_company"
-    name: "BiqugeCompany"
-    version: "1.0.3"
-    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/zh/biquge_company.lua"
-    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/biquge_company.png"
-    language: "zh"
-    requires: ["urls", "fetch", "catalog", "content", "meta"]
   - id: "ixdzs8"
     name: "iXdzs8"
     version: "1.0.4"
