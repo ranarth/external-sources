@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "8book"
 name     = "8book 無限小說"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://8book.com"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/8book.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/8book.png"
 
 -- Traditional Chinese web novels on 8book.com (no "www"), the mirror of
 -- 8novel.com with its own catalogue and its own category numbering. The shared
@@ -84,6 +84,26 @@ end
 
 function getBookDescription(bookUrl)
   return LIB("eightnovel").description(CFG, bookUrl)
+end
+
+-- Author: og:novel:author meta on the book page (verified live), with the
+-- visible span.item-info-author ("作者: <name>") as fallback. The shared
+-- eightnovel engine has no author entry point yet, so this wrapper fetches
+-- the book page directly instead of going through LIB("eightnovel").
+function getBookAuthor(bookUrl)
+  local id = tostring(bookUrl or ""):match("/novelbooks/(%d+)")
+  if not id then return nil end
+  local r = http_get(baseUrl .. "/novelbooks/" .. id .. "/",
+    { headers = { Referer = CFG.referer } })
+  if not r or not r.success or not r.body or r.body == "" then return nil end
+  local s = html_attr(r.body, "meta[property='og:novel:author']", "content")
+  if s and string_clean(s) ~= "" then return string_clean(s) end
+  local el = html_select_first(r.body, "span.item-info-author")
+  if el then
+    local t = string_clean(el.text):gsub("^作者%s*[:：]%s*", "")
+    if t ~= "" then return t end
+  end
+  return nil
 end
 
 function getBookGenres(bookUrl)

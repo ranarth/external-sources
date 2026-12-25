@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "sto9"
 name     = "Sto9"
-version = "1.0.7"
+version = "1.0.8"
 baseUrl  = "https://sto9.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sto9.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/sto9.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -185,6 +185,18 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, "#tab_info .navtxt p")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+-- Author — verified live 2026-12-26: og:novel:author property meta, and
+-- visibly <div class="booknav2">…<p>作者：<a href="/author/<name>.html">.
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  local s = html_attr(body, "meta[property='og:novel:author']", "content")
+  if s and string_clean(s) ~= "" then return string_clean(s) end
+  local el = html_select_first(body, ".booknav2 p a[href*='/author/']")
+  if el and string_clean(el.text) ~= "" then return string_clean(el.text) end
   return nil
 end
 

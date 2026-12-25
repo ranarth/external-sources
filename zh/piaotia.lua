@@ -1,11 +1,11 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "piaotia"
 name     = "PiaoTia"
-version = "1.0.3"
+version = "1.0.4"
 baseUrl  = "https://www.piaotia.com"
 language = "zh"
 charset  = "GBK"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/piaotia.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/piaotia.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -181,6 +181,20 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, "div[style*='float:left']")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+-- Author — verified live 2026-12-26 (GBK page): an info-table cell
+-- <td>作&nbsp;&nbsp;&nbsp;者：<name></td>. Anchor on the cell text starting
+-- with 作者： so review titles mentioning 作者 never match.
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, td in ipairs(html_select(body, "td")) do
+    local t = string_clean(td.text):gsub("%s+", ""):gsub("　", "")
+    local a = t:match("^作者[：:](.+)$")
+    if a and a ~= "" then return a end
+  end
   return nil
 end
 

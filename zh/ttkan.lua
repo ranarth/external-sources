@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "ttkan"
 name     = "TTKan"
-version  = "1.1.2"
+version  = "1.1.3"
 baseUrl  = "https://www.ttkan.co/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ttkan.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ttkan.png"
 
 -- ── Changelog (1.0.0 → 1.1.0) ───────────────────────────────────────────────
 -- FIX: Catalog pagination infinite loop. The site ignores `?page=N` and
@@ -228,6 +228,29 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, ".description")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+-- Author — UNVERIFIED live (gatekeeper 403 from this network, 2026-12-26).
+-- Pattern evidence: getBookStatus already reads meta[name='og:novel:status']
+-- from this page, and search-indexed book pages list "作者：<name>" as a
+-- header list item next to 類別/狀態. Defensive chain: og:novel:author meta
+-- (name or property), then a li/p whose whole text is 作者：<name> (anchored,
+-- so the meta description's （作者：…）線上閱讀 never matches).
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, sel in ipairs({
+    "meta[name='og:novel:author']",
+    "meta[property='og:novel:author']",
+  }) do
+    local s = html_attr(body, sel, "content")
+    if s and string_clean(s) ~= "" then return string_clean(s) end
+  end
+  for _, el in ipairs(html_select(body, "li, p")) do
+    local a = string_clean(el.text):match("^作者%s*[：:]%s*(.+)$")
+    if a and a ~= "" then return a end
+  end
   return nil
 end
 

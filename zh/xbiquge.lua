@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "xbiquge"
 name     = "XBiquge"
-version  = "1.0.4"
+version  = "1.0.5"
 baseUrl  = "https://www.xbiquge.info/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/xbiquge.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/xbiquge.png"
 
 -- ── Changelog (1.0.0 → 1.0.1) ───────────────────────────────────────────────
 -- FIX: Multi-page chapter support. Biquge family chapters can be split
@@ -240,6 +240,19 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, "#intro, .intro, .description, .info p, .info")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+-- Author — verified live 2026-12-26: og:novel:author property meta, and
+-- visibly <div class="options"><li>作者：<a href="/search.php?q=…">.
+function getBookAuthor(bookUrl)
+  bookUrl = normalizeBookUrl(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  local s = html_attr(body, "meta[property='og:novel:author']", "content")
+  if s and string_clean(s) ~= "" then return string_clean(s) end
+  local a = body:match("作者%s*[：:]%s*<a[^>]*>([^<]+)</a>")
+  if a and string_clean(a) ~= "" then return string_clean(a) end
   return nil
 end
 

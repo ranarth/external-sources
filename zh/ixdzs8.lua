@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "ixdzs8"
 name     = "iXdzs8"
-version  = "1.0.3"
+version  = "1.0.4"
 baseUrl  = "https://www.ixdzs8.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ixdzs8.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ixdzs8.png"
 
 -- ── Changelog (1.0.0 → 1.0.1) ───────────────────────────────────────────────
 -- FIX: Chapter list now uses the POST /novel/clist/ API instead of
@@ -240,6 +240,29 @@ function getBookDescription(bookUrl)
       return string_trim(html_text(cleaned))
     end
   end
+  return nil
+end
+
+-- Author — UNVERIFIED live (the site 403s this network; curl 2026-12-26).
+-- Pattern evidence: search-indexed book pages show "作者: <author link>"
+-- followed by category/status, and author pages live under /author/<name>.
+-- Defensive chain: og:novel:author meta (property or name), then the link
+-- right after the 作者 label, then the first /author/ link on the page.
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, sel in ipairs({
+    "meta[property='og:novel:author']",
+    "meta[name='og:novel:author']",
+    "meta[name='author']",
+  }) do
+    local s = html_attr(body, sel, "content")
+    if s and string_clean(s) ~= "" then return string_clean(s) end
+  end
+  local a = body:match("作者%s*[:：]%s*<a[^>]*>([^<]+)</a>")
+  if a and string_clean(a) ~= "" then return string_clean(a) end
+  local el = html_select_first(body, "a[href*='/author/']")
+  if el and string_clean(el.text) ~= "" then return string_clean(el.text) end
   return nil
 end
 

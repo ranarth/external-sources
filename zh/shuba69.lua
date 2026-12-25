@@ -1,10 +1,10 @@
 -- ── Метаданные ───────────────────────────────────────────────────────────────
 id       = "shuba69"
 name     = "69shuba"
-version  = "1.0.4"
+version  = "1.0.5"
 baseUrl  = "https://www.69shuba.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/69shuba.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/69shuba.png"
 charset  = "GBK"
 
 -- ── Вспомогательные функции ─────────────────────────────────────────────────
@@ -119,6 +119,24 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = html_select_first(body, "div.navtxt")
     return el and string_trim(el.text) or nil
+end
+
+-- Author — UNVERIFIED live (Cloudflare 403 from this network, 2026-12-26).
+-- Pattern evidence: this plugin already reads og:novel:status /
+-- og:novel:update_time property metas from the same GBK book page, the
+-- sibling sto9/101kks pages carry og:novel:author the same way, and a
+-- third-party 69shuba source reads [property="og:novel:author"].
+-- Fallback: the 作者：<a> link inside div.booknav2 (sto9 layout).
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local s = html_attr(body, "meta[property='og:novel:author']", "content")
+    if s and string_clean(s) ~= "" then return string_clean(s) end
+    local a = body:match("作者%s*[：:]%s*<a[^>]*>([^<]+)</a>")
+    if a and string_clean(a) ~= "" then return string_clean(a) end
+    local el = html_select_first(body, "div.booknav2 a[href*='/author/']")
+    if el and string_clean(el.text) ~= "" then return string_clean(el.text) end
+    return nil
 end
 
 -- ── Статус и дата обновления ──────────────────────────────────────────────

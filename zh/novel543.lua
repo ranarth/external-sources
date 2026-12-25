@@ -186,10 +186,10 @@
 -- collides with this one because sources resolve by baseUrl.
 id       = "novel543"
 name     = "Novel543"
-version  = "1.0.5"
+version  = "1.0.6"
 baseUrl  = "https://www.novel543.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novel543.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novel543.png"
 
 -- ── Settings preference keys ─────────────────────────────────────────────────
 local PREF_MODE    = "novel543_mode"     -- "raw" | "translate"
@@ -1349,6 +1349,24 @@ function getBookDescription(bookUrl)
     desc = translateOne(desc)
   end
   return desc
+end
+
+-- Author — og:novel:author meta (same name= form as the category/status
+-- metas below; listed in the site-facts header as verified live 2026-08-28.
+-- Not re-verified 2026-12-26: the site timed out from this network).
+-- Booklists have no author (the creator line is in the description).
+function getBookAuthor(bookUrl)
+  if isShudanUrl(bookUrl) then return nil end
+  local r = fetchPageCached(bookUrl)
+  if not r or not r.success or not r.body then return nil end
+  for _, sel in ipairs({
+    "meta[name='og:novel:author']",
+    "meta[property='og:novel:author']",
+  }) do
+    local s = html_attr(r.body, sel, "content")
+    if s and string_clean(s) ~= "" then return string_clean(s) end
+  end
+  return nil
 end
 
 -- Genre from the og:novel:category meta tag (e.g. 「其他」). Booklists have none.

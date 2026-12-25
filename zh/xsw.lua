@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "xsw"
 name     = "台灣小說網"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://www.xsw.tw"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/xsw.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/xsw.png"
 
 -- The site runs two hosts with different jobs:
 --   www — catalog, search and the full chapter list (/book/<id>/);
@@ -171,6 +171,30 @@ function getBookDescription(bookUrl)
   local el = html_select_first(body, ".intro_info")
   local t = el and string_trim(el.text) or ""
   return t ~= "" and t or nil
+end
+
+-- Author — desktop book page verified live 2026-12-26
+-- (<h1>…<em>作者：<name></em></h1> and <td><b>小說作者：</b><name></td>);
+-- the mobile info page shows the same 作者：<name> line next to 分類/狀態
+-- (search-indexed; m.xsw.tw itself is unreachable from this network).
+-- Try the mobile info page first, then the desktop TOC page.
+function getBookAuthor(bookUrl)
+  local id = bookId(bookUrl)
+  for _, body in ipairs({ infoPage(id) or "", tocPage(id) or "" }) do
+    if body ~= "" then
+      local a = body:match("小說作者[：:]%s*</b>%s*([^<]+)")
+        or body:match("作者[：:]%s*<a[^>]*>([^<]+)</a>")
+        or body:match("作者[：:]%s*([^<,\n]+)")
+      if a then
+        a = string_clean(a)
+        if a ~= "" and not a:find("分類", 1, true)
+          and not a:find("狀態", 1, true) then
+          return a
+        end
+      end
+    end
+  end
+  return nil
 end
 
 function getBookGenres(bookUrl)

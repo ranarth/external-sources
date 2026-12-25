@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "quanben5"
 name     = "Quanben5"
-version  = "1.0.6"
+version  = "1.0.7"
 baseUrl  = "https://big5.quanben5.com/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/quanben5.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/quanben5.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -242,6 +242,22 @@ function getBookDescription(bookUrl)
   local cleaned = html_remove(body, ".box .description h2")
   local el = html_select_first(cleaned, ".box .description")
   if el then return string_clean(el.text) end
+  return nil
+end
+
+-- Author — verified live 2026-12-26: the main book box has
+-- <p class="info">作者: <span class="author"><name></span></p> (span.author
+-- is unique on the page; recommendation boxes use a classless span).
+-- Fallback: the first p.info cell labelled 作者.
+function getBookAuthor(bookUrl)
+  local body = fetchPage(normalizeBookUrl(bookUrl))
+  if not body then return nil end
+  local el = html_select_first(body, "span.author")
+  if el and string_clean(el.text) ~= "" then return string_clean(el.text) end
+  for _, p in ipairs(html_select(body, "p.info")) do
+    local a = string_clean(p.text):match("^作者%s*[:：]%s*(.+)$")
+    if a and a ~= "" then return a end
+  end
   return nil
 end
 
