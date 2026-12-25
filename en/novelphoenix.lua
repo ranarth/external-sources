@@ -7,7 +7,7 @@ name     = "Novel Phoenix"
 version  = "1.1.2"
 baseUrl  = "https://novelphoenix.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelphoenix.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelphoenix.png"
 
 local CONFIG = {
     baseUrl = baseUrl,

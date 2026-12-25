@@ -4,7 +4,7 @@ name     = "Novelight"
 version  = "1.0.11"
 baseUrl  = "https://novelight.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelight.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelight.png"
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
 
