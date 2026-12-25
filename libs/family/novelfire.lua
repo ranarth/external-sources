@@ -23,7 +23,7 @@
 --   genresExtra        table   extra { value, label } genre options for the
 --                              ids that exist only on one site
 -- =====================================================================
-local version = "1.0.1"
+local version = "1.0.2"
 
 local urls = require_lib("urls")
 local meta = require_lib("meta")
@@ -166,6 +166,14 @@ function M.getBookDescription(config, bookUrl)
     local cleaned = html_remove(r.body, "h4.lined")
     local el = html_select_first(cleaned, ".summary .content, .summary")
     return el and string_trim(el.text) or nil
+end
+
+function M.getBookAuthor(config, bookUrl)
+    local html = fetchBookPage(config, bookUrl)
+    if not html then return nil end
+    local el = html_select_first(html, ".novel-info .author a.property-item")
+    local author = el and string_clean(el.text) or ""
+    return author ~= "" and author or nil
 end
 
 -- ── Chapter list (AJAX) ─────────────────────────────────────────────
