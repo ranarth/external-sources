@@ -1,10 +1,10 @@
 -- ── Метаданные ───────────────────────────────────────────────────────────────
 id       = "syosetu"
 name     = "Syosetu"
-version  = "1.1.2"
+version  = "1.1.3"
 baseUrl  = "https://ncode.syosetu.com/"
 language = "ja"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/narou.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/narou.png"
 
 local HEADERS = {
     ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -122,6 +122,19 @@ local CONFIG = {
 
 function getBookTitle(bookUrl)
     return LIB("syosetu").title(CONFIG, bookUrl)
+end
+
+-- Defensive/unverified live (syosetu 403s sandbox curl): author line classes
+-- .p-novel__author (current) / .novel_writername (older markup).
+function getBookAuthor(bookUrl)
+    local r = http_get(bookUrl, { headers = HEADERS })
+    if not r or not r.success or not r.body then return nil end
+    local el = html_select_first(r.body, ".p-novel__author a")
+        or html_select_first(r.body, ".p-novel__author")
+        or html_select_first(r.body, ".novel_writername a")
+    if not el or not el.text then return nil end
+    local a = string_clean(el.text:gsub("^作者[：:]%s*", ""))
+    return a ~= "" and a or nil
 end
 
 function getBookCoverImageUrl(bookUrl)

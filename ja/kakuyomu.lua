@@ -7,10 +7,10 @@
 
 id       = "kakuyomu"
 name     = "カクヨム (Kakuyomu)"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://kakuyomu.jp/"
 language = "ja"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kakuyomu.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/kakuyomu.png"
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail with a visible message on the
@@ -371,6 +371,15 @@ function getBookTitle(bookUrl)
         or html_select_first(body, "h1")
 
     return el and string_clean(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local w, _, state = getWork(bookUrl)
+    local ref = w and type(w.author) == "table" and w.author.__ref
+    local user = ref and state and state[ref]
+    if type(user) ~= "table" then return nil end
+    local a = string_clean(user.activityName or user.name or "")
+    return a ~= "" and a or nil
 end
 
 function getBookCoverImageUrl(bookUrl)
