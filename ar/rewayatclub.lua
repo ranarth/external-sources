@@ -1,9 +1,9 @@
 id       = "rewayatclub"
 name     = "Rewayat Club"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://api.rewayat.club/"
 language = "ar"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/rewayatclub.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/rewayatclub.png"
 
 -- Сайт работает через отдельный DRF JSON API (https://api.rewayat.club).
 -- HTML-страницы — Nuxt-приложение с клиентским рендерингом, поэтому весь
@@ -156,6 +156,35 @@ end
 function getBookDescription(bookUrl)
     local d = bookDetails(bookUrl)
     return d and d.about or nil
+end
+
+-- Автор: поле детали новеллы в API. НЕ проверено вживую: curl к
+-- api.rewayat.club получает 403 "Your request was blocked." Форма
+-- защитно повторяет известные поля детали (genre — массив объектов
+-- {arabic, english}; title — arabic/english): author/writer может быть
+-- строкой, объектом {arabic, english} или массивом таких. Нет поля —
+-- nil, ничего не выдумываем.
+local function authorName(v)
+    if type(v) == "string" then
+        local s = string_trim(v)
+        return s ~= "" and s or nil
+    end
+    if type(v) ~= "table" then return nil end
+    local direct = authorName(v.arabic) or authorName(v.english) or authorName(v.name)
+    if direct then return direct end
+    local names = {}
+    for _, entry in ipairs(v) do
+        local name = authorName(entry)
+        if name then table.insert(names, name) end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
+end
+
+function getBookAuthor(bookUrl)
+    local d = bookDetails(bookUrl)
+    if not d then return nil end
+    return authorName(d.author) or authorName(d.writer)
+        or authorName(d.authors) or authorName(d.novel_author)
 end
 
 function getBookGenres(bookUrl)

@@ -1,12 +1,12 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id           = "mangalik"
 name         = "Mangalik"
--- Version: 1.0.1
-version      = "1.0.1"
+-- Version: 1.0.2
+version      = "1.0.2"
 baseUrl      = "https://mangalik.net/"
 language     = "ar"
 content_type = "manga"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangalik.png"
+icon         = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/mangalik.png"
 
 -- WordPress + тема Madara (WP-Manga). Каталог/поиск/детали — обычный HTML,
 -- страницы глав — картинки (CDN s2solo.mangalik.net), список глав рендерится
@@ -139,6 +139,33 @@ function getBookDescription(bookUrl)
     if el then
         local text = string_trim(html_text(el.html))
         if text ~= "" then return text end
+    end
+    return nil
+end
+
+-- Автор: стандартный Madara-блок .post-content_item с заголовком
+-- «المؤلف»/«الكاتب» и ссылками .author-content a (href вида
+-- .../manga-author/<slug>/), как .post-status-блоки в getBookStatus ниже.
+-- НЕ проверено вживую: curl упирается в Cloudflare-challenge
+-- (mangalik.net редиректит на mangaleknet.com), поэтому селектор
+-- защитный и nil-safe — нет блока, нет автора.
+function getBookAuthor(bookUrl)
+    local body = fetchBookPage(bookUrl)
+    if not body then return nil end
+    for _, item in ipairs(html_select(body, ".post-content_item")) do
+        local heading = html_select_first(item.html, ".summary-heading")
+        local h = heading and string_clean(heading.text) or ""
+        local names = {}
+        for _, a in ipairs(html_select(item.html, ".author-content a, a[href*='manga-author']")) do
+            local name = string_clean(a.text)
+            if name ~= "" then table.insert(names, name) end
+        end
+        if #names > 0 then return table.concat(names, ", ") end
+        if h == "المؤلف" or h == "الكاتب" or h == "المؤلفون" or h:match("^Author") then
+            local value = html_select_first(item.html, ".summary-content")
+            local author = value and string_clean(value.text) or ""
+            return author ~= "" and author or nil
+        end
     end
     return nil
 end

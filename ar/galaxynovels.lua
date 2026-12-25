@@ -1,9 +1,9 @@
 id       = "galaxynovels"
 name     = "Galaxy Novels"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://galaxynovels.com/"
 language = "ar"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/galaxynovels.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/galaxynovels.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────
 
@@ -227,6 +227,16 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = html_select_first(body, ".wor-single-summary__text")
     return el and string_trim(el.text) or nil
+end
+
+-- Автор: <p class="wor-single-hero__meta-text--author">مؤلف الرواية: <span>Name</span></p>
+-- (проверено на /novel/shadow-slave/: Guiltythree; тот же автор в JSON-LD).
+function getBookAuthor(bookUrl)
+    local body = bookSelectors(bookUrl)
+    if not body then return nil end
+    local el = html_select_first(body, ".wor-single-hero__meta-text--author span")
+    local author = el and string_clean(el.text) or ""
+    return author ~= "" and author or nil
 end
 
 function getBookGenres(bookUrl)

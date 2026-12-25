@@ -1,9 +1,9 @@
 id       = "truthnovel"
 name     = "Truth Novel"
-version  = "1.1.3"
+version  = "1.1.4"
 baseUrl  = "https://truthnovel.top"
 language = "ar"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/truthnovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/truthnovel.png"
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail with a visible message on the
@@ -118,6 +118,27 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local desc = html_attr(body, "meta[property='og:description']", "content")
     return desc ~= "" and string_clean(desc) or nil
+end
+
+-- Автор: JSON-LD Book.author.name на странице книги (проверено вживую:
+-- "اسلام النجار (زيوس)"); фоллбэк — видимая строка «المؤلف: <a href="/u/...">».
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, script in ipairs(html_select(body, "script[type='application/ld+json']")) do
+        local ok, data = pcall(json_parse, script.html or "")
+        if ok and type(data) == "table" and data.author then
+            local author = data.author
+            if type(author) == "table" then author = author.name end
+            if type(author) == "string" and string_clean(author) ~= "" then
+                return string_clean(author)
+            end
+        end
+    end
+    local author = body:match("المؤلف:%s*<!%-%- %-%->%s*<a[^>]->([^<]+)</a>")
+        or body:match("المؤلف:%s*<a[^>]->([^<]+)</a>")
+    author = author and string_clean(author) or ""
+    return author ~= "" and author or nil
 end
 
 function getBookGenres(bookUrl)

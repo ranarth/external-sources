@@ -10,10 +10,10 @@
 
 id       = "kolnovel"
 name     = "KOLNOVEL"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://kolnovel.com"
 language = "ar"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kolnovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/kolnovel.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────
 
@@ -229,6 +229,19 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = html_select_first(body, "div.sersys p")
     return el and string_trim(el.text) or nil
+end
+
+-- Автор: byline под заголовком — <p class="kol-series-dossier__byline">
+-- <span>بقلم</span> <a href=".../writer/<slug>/">Name</a> ...</p>
+-- (проверено: Overlord -> Maruyama Kugane). Вторая /writer/-ссылка, если
+-- есть, — имя автора на языке оригинала (алиас того же человека), поэтому
+-- берём только первую.
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local el = html_select_first(body, ".kol-series-dossier__byline a[href*='/writer/']")
+    local author = el and string_clean(el.text) or ""
+    return author ~= "" and author or nil
 end
 
 function getBookGenres(bookUrl)
