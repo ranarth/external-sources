@@ -1,9 +1,9 @@
 id       = "sonicmtl"
 name     = "Sonic MTL"
-version  = "1.8.2"
+version  = "1.8.3"
 baseUrl  = "https://www.sonicmtl.com"
 language = "Mtl"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sonicmtl.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/sonicmtl.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -147,6 +147,25 @@ local function normalizeUpdateDate(raw)
         return string.format("%04d-%02d-%02d", tonumber(y), MONTHS[mon], tonumber(d))
     end
     return lib("meta").normalizeDate(raw)
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, item in ipairs(html_select(body, ".post-content_item")) do
+        local heading = html_select_first(item.html, ".summary-heading h5")
+        local h = heading and string_clean(heading.text) or ""
+        if h == "Author(s)" or h == "Author" then
+            local content = html_select_first(item.html, ".summary-content")
+            if content then
+                local a = string_clean(content.text)
+                if a ~= "" then return a end
+            end
+        end
+    end
+    local link = html_select_first(body, "a[href*='/novel-author/']")
+    local a = link and string_clean(link.text) or ""
+    return a ~= "" and a or nil
 end
 
 function getBookStatus(bookUrl)

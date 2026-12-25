@@ -5,10 +5,10 @@
 -- ── Metadata ───────────────────────────────────────────────────────────────
 id = "tomatomtl"
 name = "TomatoMTL"
-version = "1.1.2"
+version = "1.1.3"
 baseUrl = "https://tomatomtl.com"
 language = "MTL"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/tomatomtl.png"
+icon = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/tomatomtl.png"
 
 -- GUARD: old app builds without the engine APIs (base64_decode_bytes/aes_decrypt).
 -- Called from every public function; show_error is async in prod, hence the
@@ -774,6 +774,23 @@ function getBookGenres(bookUrl)
     local body = fetchPage(bookUrl)
     if not body then return nil end
     return lib("meta").collectGenres(html_select(body, "a[href*='categories']"), { clean = true })
+end
+
+-- Defensive/unverified live (Anubis blocks sandbox curl): book-meta items show
+-- "Author: <name>" beside Status:/Score: labels already parsed below.
+function getBookAuthor(bookUrl)
+    ensureEngine()
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, el in ipairs(html_select(body, ".book-meta-item")) do
+        local text = el.text or ""
+        local a = text:match("Author:%s*(.-)%s*Status:") or text:match("Author:%s*([^|\n]+)")
+        if a then
+            a = string_clean(a)
+            if a ~= "" then return a end
+        end
+    end
+    return nil
 end
 
 function getBookStatus(bookUrl)

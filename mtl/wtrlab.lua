@@ -3,10 +3,10 @@
 -- ── Metadata ───────────────────────────────────────────────────────────────
 id = "wtrlab"
 name = "WTR-LAB"
-version = "1.2.2"
+version = "1.2.3"
 baseUrl = "https://wtr-lab.com/"
 language = "MTL"
-icon = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/wtr-lab.png"
+icon = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/wtr-lab.png"
 description = "Machine-translated novels (wtr-lab.com). AI, raw (web), and Web+ translation modes, full novel-finder filters. If a 'Security Check' error appears, open any chapter of the book in the integrated browser, complete the verification, then retry."
 
 -- GUARD: old app builds without the engine APIs (base64_decode_bytes/aes_gcm_decrypt).
@@ -1267,6 +1267,31 @@ function getBookTitle(bookUrl)
         return resolveTokens(string_trim(series.data.title))
     end
     return nil
+end
+
+function getBookAuthor(bookUrl)
+    ensureEngine()
+    local body = fetchPage(bookUrl)
+    if body then
+        -- Author row links raw + English name with same href; keep last per href.
+        local byHref, order = {}, {}
+        for _, a in ipairs(html_select(body, "a[href*='/en/author/']")) do
+            local href, text = a.href or "", string_trim(a.text or "")
+            if href ~= "" and text ~= "" then
+                if not byHref[href] then order[#order + 1] = href end
+                byHref[href] = text
+            end
+        end
+        if #order > 0 then
+            local names = {}
+            for _, href in ipairs(order) do names[#names + 1] = byHref[href] end
+            return table.concat(names, ", ")
+        end
+    end
+    local series = seriesByUrl(bookUrl)
+    local a = series and type(series.data) == "table" and series.data.author or (series and series.author)
+    a = type(a) == "string" and string_trim(a) or ""
+    return a ~= "" and a or nil
 end
 
 function getBookCoverImageUrl(bookUrl)

@@ -9,10 +9,10 @@
 --              de la descripción y del texto de cada capítulo
 id       = "ranovel"
 name     = "Ranovel"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://ranovel.com"
 language = "Mtl"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ranovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ranovel.png"
 
 -- ── Hélpers ───────────────────────────────────────────────────────────────────
 
@@ -240,6 +240,25 @@ function getBookRating(bookUrl)
 end
 
 -- Estado: fila "Status" de la ficha (OnGoing / Completed / …)
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, item in ipairs(html_select(body, ".post-content_item")) do
+        local heading = html_select_first(item.html, ".summary-heading h5")
+        local h = heading and string_clean(heading.text) or ""
+        if h == "Author(s)" or h == "Author" then
+            local content = html_select_first(item.html, ".summary-content")
+            if content then
+                local a = string_clean(content.text)
+                if a ~= "" then return a end
+            end
+        end
+    end
+    local link = html_select_first(body, "a[href*='/novel-author/']")
+    local a = link and string_clean(link.text) or ""
+    return a ~= "" and a or nil
+end
+
 function getBookStatus(bookUrl)
     local body = fetchPage(bookUrl)
     if not body then return nil end
