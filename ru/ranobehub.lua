@@ -4,10 +4,10 @@
 -- only carries the site metadata, the family config and the wrappers.
 id       = "ranobehub"
 name     = "Ranobehub"
-version  = "1.2.0"
+version  = "1.2.1"
 baseUrl  = "https://ranobehub.org/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ranobehub.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ranobehub.png"
 
 local CONFIG = {
     baseUrl = baseUrl,
@@ -35,6 +35,7 @@ function getCatalogFiltered(index, filters) return F().getCatalogFiltered(CONFIG
 function getBookTitle(bookUrl) return F().getBookTitle(CONFIG, bookUrl) end
 function getBookCoverImageUrl(bookUrl) return F().getBookCoverImageUrl(CONFIG, bookUrl) end
 function getBookDescription(bookUrl) return F().getBookDescription(CONFIG, bookUrl) end
+function getBookAuthor(bookUrl) return F().getBookAuthor(CONFIG, bookUrl) end
 function getBookRating(bookUrl) return F().getBookRating(CONFIG, bookUrl) end
 function getBookStatus(bookUrl) return F().getBookStatus(CONFIG, bookUrl) end
 function getBookLastUpdate(bookUrl) return F().getBookLastUpdate(CONFIG, bookUrl) end

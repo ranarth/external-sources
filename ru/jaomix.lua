@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "jaomix"
 name     = "Jaomix"
-version  = "1.0.6"
+version  = "1.0.7"
 baseUrl  = "https://jaomix.ru/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/jaomix.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/jaomix.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -149,6 +149,21 @@ function getBookDescription(bookUrl)
   if not html then return nil end
   local el = html_select_first(html, "#desc-tab")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  local html = fetchPage(bookUrl)
+  if not html then return nil end
+  -- Проверено живьём 2026-12-26: в #info-book есть <p>«Автор: <имя>»</p>,
+  -- тот же паттерн, что «Жанры:» и «Статус:» ниже.
+  for _, p in ipairs(html_select(html, "#info-book > p")) do
+    local v = string.match(p.text, "Автор:%s*(.+)")
+    if v then
+      v = string_trim(v)
+      if v ~= "" then return v end
+    end
+  end
   return nil
 end
 

@@ -5,10 +5,10 @@
 -- "novel" mode: chapters are TipTap/ProseMirror text, not page images.
 id       = "ranobelib"
 name     = "RanobeLib"
-version  = "1.1.0"
+version  = "1.1.1"
 baseUrl  = "https://ranobelib.me/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ranobelib.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ranobelib.png"
 
 local function normalizeCover(raw)
   if not raw or raw == "" then return "" end
@@ -146,6 +146,7 @@ function getCatalogFiltered(index, filters) return F().getCatalogFiltered(index,
 function getBookTitle(bookUrl) return F().getBookTitle(bookUrl) end
 function getBookCoverImageUrl(bookUrl) return F().getBookCoverImageUrl(bookUrl) end
 function getBookDescription(bookUrl) return F().getBookDescription(bookUrl) end
+function getBookAuthor(bookUrl) return F().getBookAuthor(bookUrl) end
 function getBookGenres(bookUrl) return F().getBookGenres(bookUrl) end
 function getBookRating(bookUrl) return F().getBookRating(bookUrl) end
 function getBookStatus(bookUrl) return F().getBookStatus(bookUrl) end

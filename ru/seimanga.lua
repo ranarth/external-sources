@@ -4,10 +4,10 @@
 -- the family config and the site-specific hooks.
 id       = "seimanga"
 name     = "SeiManga"
-version  = "1.1.0"
+version  = "1.1.1"
 baseUrl  = "https://1.seimanga.me"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/readmanga.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/readmanga.png"
 content_type = "manga"
 
 local CONFIG = {
@@ -36,6 +36,7 @@ function getCatalogFiltered(index, filters) return F().getCatalogFiltered(CONFIG
 function getBookTitle(bookUrl) return F().getBookTitle(CONFIG, bookUrl) end
 function getBookCoverImageUrl(bookUrl) return F().getBookCoverImageUrl(CONFIG, bookUrl) end
 function getBookDescription(bookUrl) return F().getBookDescription(CONFIG, bookUrl) end
+function getBookAuthor(bookUrl) return F().getBookAuthor(CONFIG, bookUrl) end
 function getBookGenres(bookUrl) return F().getBookGenres(CONFIG, bookUrl) end
 function getBookRating(bookUrl) return F().getBookRating(CONFIG, bookUrl) end
 function getBookStatus(bookUrl) return F().getBookStatus(CONFIG, bookUrl) end

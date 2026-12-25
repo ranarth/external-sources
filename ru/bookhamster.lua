@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "bookhamster"
 name     = "Bookhamster"
-version  = "1.2.1"
+version  = "1.2.2"
 baseUrl  = "https://bookhamster.ru/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/bookhamster.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/bookhamster.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -142,6 +142,25 @@ function getBookDescription(bookUrl)
   if not html then return nil end
   local desc = html_attr(html, "meta[name=description]", "content")
   if desc ~= "" then return string_trim(desc) end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  local html = fetchPage(bookUrl)
+  if not html then return nil end
+  -- Проверено живьём 2026-12-26: блок div.data-ranobe с иконкой
+  -- dashicons-admin-users и подписью «Автор», значение — div.data-value
+  -- (соседний блок «Переводчик» автором не является).
+  for _, block in ipairs(html_select(html, "div.data-ranobe")) do
+    if html_select_first(block.html, "span.dashicons-admin-users") then
+      local val = html_select_first(block.html, "div.data-value")
+      if val then
+        local s = string_clean(val.text)
+        if s ~= "" then return s end
+      end
+      break
+    end
+  end
   return nil
 end
 

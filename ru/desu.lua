@@ -1,9 +1,9 @@
 id       = "desu"
 name     = "Desu"
-version  = "1.1.4"
+version  = "1.1.5"
 baseUrl  = "https://desu.uno/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/desu.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/desu.png"
 content_type = "manga"
 
 -- Источник манги/манхвы на русском (JSON API /api/manga/). Главы — это
@@ -402,6 +402,23 @@ function getBookDescription(bookUrl)
     local text = string_trim(m.description)
     if text == "" then return nil end
     return text
+end
+
+function getBookAuthor(bookUrl)
+    local m = fetchApiManga(bookUrl)
+    if not m or type(m.authors) ~= "table" then return nil end
+    -- Verified live 2026-12-26: /api/manga/<id>/ manga.authors =
+    -- [{author_id, name}, ...] (often empty; translators separate).
+    local names, seen = {}, {}
+    for _, a in ipairs(m.authors) do
+        local name = type(a) == "table" and a.name or nil
+        if type(name) == "string" and string_trim(name) ~= "" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = string_trim(name)
+        end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
 end
 
 function getBookGenres(bookUrl)

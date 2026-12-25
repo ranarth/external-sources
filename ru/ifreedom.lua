@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "ifreedom"
 name     = "iFreedom"
-version  = "1.1.7"
+version  = "1.1.8"
 baseUrl  = "https://ifreedom.su/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/ifreedom.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/ifreedom.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -120,6 +120,24 @@ function getBookDescription(bookUrl)
   if not html then return nil end
   local el = html_select_first(html, "[data-name=\"Описание\"]")
   if el then return string_trim(el.text) end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  bookUrl = normalizeNovelUrl(bookUrl)
+  local html = fetchPage(bookUrl)
+  if not html then return nil end
+  -- Блок .book-info-list с иконкой icon-tabler-user — автор (между
+  -- жанрами icon-tabler-tag и переводчиком icon-tabler-mood-edit;
+  -- проверено живьём 2026-12-26, но во всех примерах там было
+  -- «Не указан», поэтому именованный вариант не верифицирован).
+  for _, block in ipairs(html_select(html, "div.book-info-list")) do
+    if html_select_first(block.html, "svg.icon-tabler-user") then
+      local s = string_clean(block.text)
+      if s ~= "" and s ~= "Не указан" then return s end
+      return nil
+    end
+  end
   return nil
 end
 
