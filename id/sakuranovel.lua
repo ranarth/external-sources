@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "sakuranovel"
 name     = "SakuraNovel"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://sakuranovel.id/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/sakuranovel.png"
@@ -107,6 +107,27 @@ function getBookCoverImageUrl(bookUrl)
     if not body then return nil end
     local src = html_attr(body, ".series-thumb img", "src")
     return src ~= "" and absUrl(src) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, li in ipairs(html_select(body, ".series-infolist li")) do
+        local b = html_select_first(li.html, "b")
+        if b and (string_clean(b.text):gsub(":%s*$", "")) == "Author" then
+            local span = html_select_first(li.html, "span")
+            if span then
+                local author = string_clean(span.text)
+                if author ~= "" then return author end
+            end
+        end
+    end
+    local author = body:match("<b>Author</b>%s*<span>%s*([^<]+)")
+    if author then
+        author = string_clean(author)
+        if author ~= "" then return author end
+    end
+    return nil
 end
 
 function getBookDescription(bookUrl)

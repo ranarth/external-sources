@@ -2,7 +2,7 @@
 
 id       = "softkomik"
 name     = "Softkomik"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://softkomik.app/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/softkomik.png"
@@ -293,6 +293,17 @@ function getBookTitle(bookUrl)
     if not detail then return nil end
     local el = html_select_first(detail.html, "h1")
     return el and clean(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local data, detail = detailData(bookUrl)
+    local author = data and type(data.author) == "string" and clean(data.author) or ""
+    if author == "" and detail then
+        -- Info table: <td ...>Author</td><td ...>Name</td>
+        -- (meta name="author" is the site itself, "softkomik" -- not used)
+        author = clean(detail.html:match(">Author</td>%s*<td[^>]*>([^<]+)</td>"))
+    end
+    return author ~= "" and author or nil
 end
 
 function getBookCoverImageUrl(bookUrl)

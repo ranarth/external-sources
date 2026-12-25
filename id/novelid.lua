@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "novelid"
 name     = "NovelID"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://novelid.org"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelid.png"
@@ -110,6 +110,18 @@ function getBookCoverImageUrl(bookUrl)
     src = src:gsub("^['\"]", ""):gsub("['\"]$", "")
     if src == "" then src = html_attr(body, ".detail-top img", "src") end
     return src ~= "" and absUrl(src) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local el = html_select_first(body, ".detail-author.web-author")
+    if not el then return nil end
+    local text = string_clean(el.text)
+    local author = text:match("：%s*(.+)$") or text:match(":%s*(.+)$")
+    if not author then return nil end
+    author = string_clean(author)
+    return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)

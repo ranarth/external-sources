@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "wattpad"
 name     = "Wattpad"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://www.wattpad.com"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/wattpad.png"
@@ -114,6 +114,18 @@ end
 function getBookCoverImageUrl(bookUrl)
     local story = fetchStory(bookUrl)
     return story and story.cover or nil
+end
+
+function getBookAuthor(bookUrl)
+    local story = fetchStory(bookUrl)
+    if not story or type(story.user) ~= "table" then return nil end
+    local author = story.user.fullname
+    if type(author) ~= "string" or string_trim(author) == "" then
+        author = story.user.name
+    end
+    if type(author) ~= "string" then return nil end
+    author = string_trim(author)
+    return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)

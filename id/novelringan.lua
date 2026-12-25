@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "novelringan"
 name     = "NovelRingan"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://novelringan.com"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelringan.png"
@@ -103,6 +103,28 @@ function getBookCoverImageUrl(bookUrl)
     if src == "" then src = html_attr(body, "img.cover", "data-cover") end
     if src == "" then src = html_attr(body, "img.cover", "src") end
     return src ~= "" and absUrl(src) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local el = html_select_first(body, ".synopsis")
+    if not el then return nil end
+    for _, label in ipairs({ "Penulis", "Pengarang" }) do
+        local init = 1
+        while true do
+            local s, e, author = el.html:find(label .. "%s*:%s*([^<]+)", init)
+            if not s then break end
+            -- Skip "Catatan Penulis:" (author's note), not an author credit.
+            local before = el.html:sub(math.max(1, s - 20), s - 1):lower()
+            if not before:find("catatan%s*$") then
+                author = string_clean((author:gsub("&nbsp;", " ")))
+                if author ~= "" then return author end
+            end
+            init = e + 1
+        end
+    end
+    return nil
 end
 
 function getBookDescription(bookUrl)

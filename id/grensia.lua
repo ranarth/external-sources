@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "grensia"
 name     = "Grensia"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://grensia.blogspot.com"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/grensia.png"
@@ -173,6 +173,24 @@ function getBookCoverImageUrl(bookUrl)
     local key = normalize(nameFromBookUrl(bookUrl))
     for _, landing in ipairs(landings()) do
         if normalize(landing.name) == key then return landing.cover end
+    end
+    return nil
+end
+
+function getBookAuthor(bookUrl)
+    local key = normalize(nameFromBookUrl(bookUrl))
+    for _, landing in ipairs(landings()) do
+        if normalize(landing.name) == key then
+            local body = fetchPage(landing.url)
+            if not body then return nil end
+            local el = html_select_first(body, ".post-body")
+            if not el then return nil end
+            -- JSON-LD author is the blog poster, not the novel author.
+            local author = el.html:match("Author%s*:%s*([^<]+)")
+            if not author then return nil end
+            author = string_clean((author:gsub("&nbsp;", " ")))
+            return author ~= "" and author or nil
+        end
     end
     return nil
 end

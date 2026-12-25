@@ -1,6 +1,6 @@
 id       = "shinigami"
 name     = "Shinigami"
-version  = "1.0.0"
+version  = "1.0.1"
 -- Domain utama (shinigami.bio / shinigami.to) adalah halaman link;
 -- situs baca aktif saat ini s2.shinigami.mx (config.shinigami.gg).
 -- Data diambil dari API, jadi rotasi domain web tidak memutus plugin.
@@ -196,6 +196,21 @@ end
 function getBookTitle(bookUrl)
     local d = fetchDetail(bookUrl)
     return d and d.title or nil
+end
+
+function getBookAuthor(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d or not d.taxonomy then return nil end
+    -- Verified live 2026-12-26: detail taxonomy.Author = [{name, slug}, ...]
+    -- (taxonomy.Artist is separate and deliberately not used as author).
+    local names = {}
+    for _, item in ipairs(d.taxonomy.Author or {}) do
+        if item.name and string_trim(item.name) ~= "" then
+            table.insert(names, string_trim(item.name))
+        end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
 end
 
 function getBookCoverImageUrl(bookUrl)

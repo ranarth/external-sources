@@ -1,6 +1,6 @@
 id       = "meionovels"
 name     = "MeioNovels"
-version  = "1.1.0"
+version  = "1.1.1"
 baseUrl  = "https://meionovels.com"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/meionovels.png"
@@ -131,6 +131,34 @@ function getBookCoverImageUrl(bookUrl)
     local body = fetchPage(bookUrl)
     if not body then return nil end
     return parseCoverSrc(body)
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local authors, seen = {}, {}
+    for _, a in ipairs(html_select(body, "a[href*='/novel-author/']")) do
+        local author = string_clean(a.text)
+        if author ~= "" and not seen[author] then
+            seen[author] = true
+            table.insert(authors, author)
+        end
+    end
+    if #authors > 0 then return table.concat(authors, ", ") end
+    for _, item in ipairs(html_select(body, ".post-content_item")) do
+        local heading = html_select_first(item.html, ".summary-heading h5")
+        if heading then
+            local label = (string_clean(heading.text):lower():gsub(":%s*$", ""))
+            if label == "author" or label == "authors" or label == "author(s)" or label == "penulis" then
+                local content = html_select_first(item.html, ".summary-content")
+                if content then
+                    local author = string_clean(content.text)
+                    if author ~= "" then return author end
+                end
+            end
+        end
+    end
+    return nil
 end
 
 function getBookDescription(bookUrl)

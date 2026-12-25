@@ -2,7 +2,7 @@
 
 id       = "komiku"
 name     = "Komiku"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://komiku.org/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/komiku.png"
@@ -273,6 +273,26 @@ function getBookTitle(bookUrl)
     if not html then return nil end
     local el = html_select_first(html, "h1")
     return el and cleanTitle(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local html = fetchBookPage(bookUrl)
+    if not html then return nil end
+    local rows = html_select(html, "table.inftable tr")
+    for _, row in ipairs(rows) do
+        local tds = html_select(row, "td")
+        if #tds >= 2 then
+            local key = tds[1].text or ""
+            key = key:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s*:%s*$", ""):lower()
+            if key == "author" or key == "pengarang" or key == "penulis" then
+                local author = tds[2].text or ""
+                author = author:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+                if author ~= "" and author ~= "-" then return author end
+                return nil
+            end
+        end
+    end
+    return nil
 end
 
 function getBookCoverImageUrl(bookUrl)

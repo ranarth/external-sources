@@ -1,6 +1,6 @@
 id       = "kiryuuid"
 name     = "Kiryuu ID"
-version  = "1.0.0"
+version  = "1.0.1"
 -- kiryuu.io adalah portal resmi (link/domain terbaru + aplikasi);
 -- situs baca aktif saat ini v8.kiryuu.to (WordPress, tema "kiryuu").
 -- Katalog/detail memakai WP REST API, halaman chapter memakai API
@@ -252,6 +252,18 @@ function getBookTitle(bookUrl)
     if not d then return nil end
     local title = cleanText(d.title and d.title.rendered)
     return title ~= "" and title or nil
+end
+
+function getBookAuthor(bookUrl)
+    local d = fetchDetail(bookUrl)
+    if not d then return nil end
+    local names = {}
+    for _, t in ipairs(detailTax(d, "series-author")) do
+        local name = cleanText(t.name)
+        if name ~= "" then table.insert(names, name) end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
 end
 
 function getBookCoverImageUrl(bookUrl)

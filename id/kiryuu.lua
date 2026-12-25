@@ -2,7 +2,7 @@
 
 id       = "kiryuu"
 name     = "Kiryuu"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://kiryuu.net/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/kiryuu.png"
@@ -333,6 +333,17 @@ end
 function getBookTitle(bookUrl)
     local m = fetchManga(bookUrl)
     return m and m.title or nil
+end
+
+function getBookAuthor(bookUrl)
+    local m = fetchManga(bookUrl)
+    if not m or type(m.author) ~= "string" then return nil end
+    local author = string_trim(m.author)
+    if author == "" or author == "-"
+        or author:lower() == "tidak diketahui" then
+        return nil
+    end
+    return author
 end
 
 function getBookCoverImageUrl(bookUrl)

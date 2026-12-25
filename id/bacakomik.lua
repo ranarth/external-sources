@@ -2,7 +2,7 @@
 
 id       = "bacakomik"
 name     = "BacaKomik"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://bacakomik.my/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/bacakomik.png"
@@ -277,6 +277,20 @@ function getBookTitle(bookUrl)
     if not el then return nil end
     -- На странице h1 = "Komik Nano Machine" — убираем префикс
     return cleanTitle(el.text):gsub("^Komik%s+", "")
+end
+
+function getBookAuthor(bookUrl)
+    local html = fetchBookPage(normalizeBookUrl(bookUrl))
+    if not html then return nil end
+    -- .infox .spe span: "Author: Kiyoro" (the "Artis: ..." span is the artist)
+    for _, span in ipairs(html_select(html, ".infox .spe span")) do
+        local author = cleanTitle(span.text or ""):match("^Author:%s*(.+)$")
+        if author then
+            author = cleanTitle(author)
+            if author ~= "" then return author end
+        end
+    end
+    return nil
 end
 
 function getBookCoverImageUrl(bookUrl)

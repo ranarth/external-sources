@@ -1,7 +1,7 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "indowebnovel"
 name     = "Indowebnovel"
-version  = "1.1.1"
+version  = "1.1.2"
 baseUrl  = "https://indowebnovel.id/"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/indowebnovel.png"
@@ -160,6 +160,22 @@ function getBookCoverImageUrl(bookUrl)
     local src = el.src
     if src == "" then src = el:attr("data-src") end
     return absUrl(src)
+  end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, li in ipairs(html_select(body, ".series-infolist li")) do
+    local b = html_select_first(li.html, "b")
+    if b and (string_clean(b.text):gsub(":%s*$", "")) == "Author" then
+      local span = html_select_first(li.html, "span")
+      if span then
+        local author = string_clean(span.text)
+        if author ~= "" then return author end
+      end
+    end
   end
   return nil
 end

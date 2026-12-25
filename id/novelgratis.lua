@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/indonesian).
 id       = "novelgratis"
 name     = "NovelGratis"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://novelgratis.com"
 language = "id"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelgratis.png"
@@ -97,6 +97,15 @@ function getBookCoverImageUrl(bookUrl)
     local src = html_attr(body, ".novel-detail-cover img", "src")
     if src == "" then src = html_attr(body, "meta[property='og:image']", "content") end
     return src ~= "" and absUrl(src) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local el = html_select_first(body, ".detail-meta-row a[href^='/author/']")
+    if not el then return nil end
+    local author = string_clean(el.text)
+    return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)
