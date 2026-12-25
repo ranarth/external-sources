@@ -1,10 +1,10 @@
 -- ── Метаданные ───────────────────────────────────────────────────────────────
 id       = "novelfrance"
 name     = "NovelFrance"
-version  = "1.0.10"
+version  = "1.0.11"
 baseUrl  = "https://novelfrance.fr"
 language = "fr"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelfrance.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelfrance.png"
 
 -- ── Хелперы ──────────────────────────────────────────────────────────────────
 
@@ -156,6 +156,15 @@ function getBookTitle(bookUrl)
     if not r or not r.success then return nil end
     local el = html_select_first(r.body, "h1")
     return el and string_clean(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local r = httpGet(bookUrl)
+    if not r or not r.success then return nil end
+    local a = html_attr(r.body, "meta[property='book:author']", "content")
+    if not a or a == "" then a = html_attr(r.body, "meta[name='author']", "content") end
+    a = a and string_clean(a) or ""
+    return a ~= "" and a or nil
 end
 
 function getBookCoverImageUrl(bookUrl)
