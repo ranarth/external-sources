@@ -1,9 +1,9 @@
 id       = "readfrom"
 name     = "Read From Net"
-version  = "1.5.2"
+version  = "1.5.3"
 baseUrl  = "https://readfrom.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/readfrom.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/readfrom.png"
 
 function getUserAgentPreset()
   return "Safari Mobile"
@@ -138,6 +138,16 @@ function getBookDescription(bookUrl)
     end
   end
   return ""
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, span in ipairs(html_select(body, "#dle-speedbar ul.speedbar li span[itemprop='name']") or {}) do
+    local author = string_clean(span.text)
+    if author ~= "" and author ~= "Author" then return author end
+  end
+  return nil
 end
 
 function getBookGenres(bookUrl)

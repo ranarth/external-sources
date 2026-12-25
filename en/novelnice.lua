@@ -1,9 +1,9 @@
 id       = "novelnice"
 name     = "NovelNice"
-version  = "1.4.5"
+version  = "1.4.6"
 baseUrl  = "https://novelnice.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelnice.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelnice.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -147,6 +147,27 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = html_select_first(body, ".description-summary .summary__content")
     return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, item in ipairs(html_select(body, ".post-content_item")) do
+        local heading = html_select_first(item.html, ".summary-heading h5")
+        if heading and string.match(string_trim(heading.text), "^Author") then
+            local content = html_select_first(item.html, ".summary-content")
+            if not content then return nil end
+            local names = {}
+            for _, a in ipairs(html_select(content.html, "a[href*='/novel-author/']")) do
+                local name = string_clean(a.text)
+                if name ~= "" then table.insert(names, name) end
+            end
+            if #names > 0 then return table.concat(names, ", ") end
+            local author = string_clean(content.text)
+            return author ~= "" and author or nil
+        end
+    end
+    return nil
 end
 
 function getBookGenres(bookUrl)

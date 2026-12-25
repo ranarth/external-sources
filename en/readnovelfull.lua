@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "read_novel_full"
 name     = "ReadNovelFull"
-version  = "1.1.2"
+version  = "1.1.3"
 baseUrl  = "https://readnovelfull.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/readnovelfull.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/readnovelfull.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -115,6 +115,23 @@ function getBookCoverImageUrl(bookUrl)
   local cover = html_attr(r.body, ".book img[src]", "src")
   if cover == "" then return nil end
   return transformCover(absUrl(cover))
+end
+
+function getBookAuthor(bookUrl)
+  local html = fetchBookPage(bookUrl)
+  if not html then return nil end
+  for _, li in ipairs(html_select(html, "ul.info.info-meta li, ul.info-meta li")) do
+    local h3 = html_select_first(li.html, "h3")
+    if h3 and string_trim(h3.text) == "Author:" then
+      local names = {}
+      for _, a in ipairs(html_select(li.html, "a")) do
+        local n = string_trim(a.text)
+        if n ~= "" then table.insert(names, n) end
+      end
+      if #names > 0 then return table.concat(names, ", ") end
+    end
+  end
+  return nil
 end
 
 function getBookDescription(bookUrl)

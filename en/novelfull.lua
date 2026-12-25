@@ -1,9 +1,9 @@
 id       = "novelfull"
 name     = "NovelFull"
-version  = "1.2.1"
+version  = "1.2.2"
 baseUrl  = "https://novelfull.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelfull.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelfull.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -347,6 +347,27 @@ function getBookGenres(bookUrl)
   if not html then return {} end
   -- trim + drop empties — shared meta lib (site order kept).
   return LIB("meta").collectGenres(html_select(html, ".m-info .item a.a1[href^='/genre/']"))
+end
+
+function getBookAuthor(bookUrl)
+  local html = fetchBookPage(bookUrl)
+  if not html then return nil end
+  local function collect(links)
+    local names = {}
+    for _, a in ipairs(links) do
+      local name = string_clean(a.text)
+      if name ~= "" and name ~= "," then table.insert(names, name) end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
+  end
+  for _, item in ipairs(html_select(html, ".m-info .item")) do
+    if html_select_first(item.html, "span[title='Author']") then
+      local author = collect(html_select(item.html, "a"))
+      if author then return author end
+      break
+    end
+  end
+  return collect(html_select(html, "a.a1[href^='/author/']"))
 end
 
 -- ── Статус / Дата обновления ───────────────────────────────────────────────────

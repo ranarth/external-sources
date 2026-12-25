@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "novelight"
 name     = "Novelight"
-version  = "1.0.10"
+version  = "1.0.11"
 baseUrl  = "https://novelight.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelight.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelight.png"
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -236,6 +236,20 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, "#information section.text-info")
   return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, item in ipairs(html_select(body, "div.block.mini-info a.item")) do
+    local sub = html_select_first(item.html, ".sub-header")
+    if sub and string_clean(sub.text) == "Author" then
+      local info = html_select_first(item.html, ".info")
+      local author = info and string_clean(info.text) or ""
+      return author ~= "" and author or nil
+    end
+  end
+  return nil
 end
 
 function getBookGenres(bookUrl)

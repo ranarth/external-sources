@@ -1,11 +1,11 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "wuxia_world_site"
 name     = "WuxiaWorld.site"
--- Version: 1.1.2
-version  = "1.1.2"
+-- Version: 1.1.3
+version  = "1.1.3"
 baseUrl  = "https://wuxiaworld.site/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/wuxiaworld.site.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/wuxiaworld.site.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -136,6 +136,14 @@ function getBookCoverImageUrl(bookUrl)
   if src == "" then src = html_attr(r.body, ".summary_image img", "src") end
   if src ~= "" then return absUrl(src) end
   return nil
+end
+
+function getBookAuthor(bookUrl)
+  local html = fetchBookPage(bookUrl)
+  if not html then return nil end
+  local el = html_select_first(html, "a[href*='/novels-list?author=']")
+  local name = el and string_clean(el.text) or ""
+  return name ~= "" and name or nil
 end
 
 function getBookDescription(bookUrl)

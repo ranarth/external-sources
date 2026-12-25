@@ -6,10 +6,10 @@
 -- library refresh always sees fresh status, date and rating.
 id           = "scribblehub"
 name         = "ScribbleHub"
-version      = "1.0.8"
+version      = "1.0.9"
 baseUrl      = "https://www.scribblehub.com/"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/scribblehub.png"
+icon         = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/scribblehub.png"
 
 -- The app passes the search text inside getCatalogFiltered (reserved key
 -- "_query") so it can be combined with the selected filters. Must be boolean.
@@ -184,6 +184,14 @@ function getBookCoverImageUrl(bookUrl)
   if src == "" then src = html_attr(body, "meta[property='og:image']", "content") end
   if src ~= "" then return absUrl(src) end
   return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  local el = html_select_first(body, ".auth_name_fic")
+  local name = el and string_clean(el.text) or ""
+  return name ~= "" and name or nil
 end
 
 function getBookDescription(bookUrl)

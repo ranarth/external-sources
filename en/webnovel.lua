@@ -7,10 +7,10 @@
 -- error; book/chapter failures log an error and return nil or an empty text.
 id           = "webnovel"
 name         = "WebNovel"
-version      = "2.0.3"
+version      = "2.0.4"
 baseUrl      = "https://www.webnovel.com/"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/webnovel.png"
+icon         = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/webnovel.png"
 
 function getUserAgentPreset()
   return "Chrome Desktop"
@@ -2139,6 +2139,17 @@ function getBookCoverImageUrl(bookUrl)
   if not body then return nil end
   local og = html_attr(body, "meta[property='og:image']", "content")
   if og ~= "" then return absUrl(og) end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchBookPage(bookUrl)
+  if not body then return nil end
+  local name = body:match('"authorName"%s*:%s*"(.-)"')
+  if name and name ~= "" then return string_clean(name) end
+  local meta = html_attr(body, "meta[name='description']", "content") or ""
+  name = meta:match("written by the author%s+(.-),%s+This book is")
+  if name and name ~= "" then return string_clean(name) end
   return nil
 end
 

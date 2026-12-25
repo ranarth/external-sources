@@ -1,9 +1,9 @@
 id       = "wuxiabox"
 name     = "WuxiaBox"
-version  = "1.0.2"
+version  = "1.0.3"
 baseUrl  = "https://www.wuxiabox.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/wuxiabox.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/wuxiabox.png"
 
 -- ── Хелперы ──
 
@@ -128,6 +128,14 @@ function getBookCoverImageUrl(bookUrl)
 	local cover = html_attr(html, ".cover img", "data-src")
 	if cover == "" or not cover then cover = html_attr(html, ".cover img", "src") end
 	return cover ~= "" and absUrl(cover) or nil
+end
+
+function getBookAuthor(bookUrl)
+	local html = fetchPage(bookUrl)
+	if not html then return nil end
+	local el = html_select_first(html, ".author span[itemprop='author']")
+	local name = el and string_clean(html_text(el.html)) or ""
+	return name ~= "" and name or nil
 end
 
 function getBookDescription(bookUrl)

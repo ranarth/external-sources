@@ -1,9 +1,9 @@
 id       = "novelhall"
 name     = "NovelHall"
-version  = "1.0.4"
+version  = "1.0.5"
 baseUrl  = "https://www.novelhall.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelhall.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelhall.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -111,6 +111,19 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = html_select_first(body, "span.js-close-wrap")
     return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchBookPage(bookUrl)
+    if not body then return nil end
+    for _, span in ipairs(html_select(body, ".booktag span")) do
+        local m = regex_match(span.html, "Author[：:]([^<]+)")
+        if m and m[1] then
+            local author = string_clean(m[1])
+            return author ~= "" and author or nil
+        end
+    end
+    return nil
 end
 
 -- ── Статус / Дата обновления ─────────────────────────────────────────────────

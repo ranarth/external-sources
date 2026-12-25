@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "royal_road"
 name     = "Royal Road"
-version  = "1.1.8"
+version  = "1.1.9"
 baseUrl  = "https://www.royalroad.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/royalroad.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/royalroad.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -138,6 +138,16 @@ function getBookCoverImageUrl(bookUrl)
   local cover = html_attr(r.body, ".cover-art-container img[src]", "src")
   if cover == "" then return nil end
   return absUrl(cover)
+end
+
+function getBookAuthor(bookUrl)
+  local r = http_get(bookUrl)
+  if not r.success then return nil end
+  for _, a in ipairs(html_select(r.body, "a[href^='/profile/']")) do
+    local name = string_clean(a.text)
+    if name ~= "" then return name end
+  end
+  return nil
 end
 
 function getBookDescription(bookUrl)

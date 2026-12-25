@@ -1,10 +1,10 @@
 -- ── Metadata ────────────────────────────────────────────────────────────────
 id       = "novelhi"
 name     = "NovelHi"
-version  = "1.1.1"
+version  = "1.1.2"
 baseUrl  = "https://novelhi.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelhi.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelhi.png"
 
 -- =====================================================================
 -- GUARD: old app builds without require_lib / libs/text.
@@ -264,6 +264,20 @@ function getBookDescription(bookUrl)
     local el = html_select_first(body, "p.detail-desc")
     if not el then el = html_select_first(body, "p.mobile-detail-desc") end
     return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    ensureEngine()
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    for _, span in ipairs(html_select(body, "ul.list li span.item")) do
+        if string.match(string_clean(span.text), "^Author") then
+            local em = html_select_first(span.html, "em")
+            local author = em and string_clean(em.text) or ""
+            return author ~= "" and author or nil
+        end
+    end
+    return nil
 end
 
 function getBookGenres(bookUrl)

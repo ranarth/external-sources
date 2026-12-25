@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/english).
 id       = "novelonline"
 name     = "NovelOnline"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://novelsonline.org"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelonline.png"
@@ -113,6 +113,19 @@ function getBookDescription(bookUrl)
     if not body then return nil end
     local el = detailBody(body, "Description")
     return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local el = detailBody(body, "Author(s)")
+    if not el then return nil end
+    local names = {}
+    for _, a in ipairs(html_select(el.html, "li a")) do
+        local name = string_clean(a.text)
+        if name ~= "" then table.insert(names, name) end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
 end
 
 function getBookGenres(bookUrl)
