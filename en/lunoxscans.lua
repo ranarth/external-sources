@@ -6,10 +6,10 @@
 --   Los capítulos premium (con monedas) traen href="#" y NO se pueden leer: se omiten.
 id       = "lunoxscans"
 name     = "Lunox Novels"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://lunoxscans.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/lunoxscans.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/lunoxscans.png"
 
 -- ── Hélpers ───────────────────────────────────────────────────────────────────
 
@@ -183,6 +183,34 @@ function getBookTitle(bookUrl)
     if og and og ~= "" then
         og = regex_replace(og, "\\s*[\\u2013\\u2014-]\\s*Lunox Novels\\s*$", "")
         return string_clean(og)
+    end
+    return nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local head = splitBook(body)
+    local author = head:match(">Author</span>%s*<span[^>]*>([^<]+)</span>")
+    if author then
+        author = string_clean(html_text(author))
+        if author ~= "" then return author end
+    end
+    -- Fallback: JSON-LD author (Person).name
+    for _, script in ipairs(html_select(head, "script[type='application/ld+json']")) do
+        local raw = script.html
+        if raw and string.find(raw, "author", 1, true) then
+            local ok, data = pcall(json_parse, raw)
+            if ok and type(data) == "table" and type(data.author) == "table" then
+                local a = data.author
+                if type(a[1]) == "table" then a = a[1] end
+                if (a["@type"] == nil or a["@type"] == "Person")
+                    and type(a.name) == "string" then
+                    author = string_clean(a.name)
+                    if author ~= "" then return author end
+                end
+            end
+        end
     end
     return nil
 end

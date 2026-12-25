@@ -1,7 +1,7 @@
 -- Ported from LNReader plugins (lnreader/lnreader-plugins, plugins/english).
 id       = "chrysanthemumgarden"
 name     = "Chrysanthemum Garden"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://chrysanthemumgarden.com"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/chrysanthemumgarden.png"
@@ -163,6 +163,22 @@ function getBookStatus(bookUrl)
     local body = fetchPage(bookUrl)
     if not body then return nil end
     return novelInfoField(body, "Status")
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local author = novelInfoField(body, "Author")
+    if author and author ~= "" then return author end
+    -- novelInfoField expects plain text before <br>; the author may be
+    -- wrapped in an <a> tag instead.
+    local el = html_select_first(body, "div.novel-info")
+    if not el then return nil end
+    author = el.html:match("Author:%s*<a[^>]*>([^<]+)</a>")
+        or el.html:match("Author:%s*([^<]+)")
+    if not author then return nil end
+    author = string_clean(author)
+    return author ~= "" and author or nil
 end
 
 function getChapterList(bookUrl)

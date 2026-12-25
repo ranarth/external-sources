@@ -1,10 +1,10 @@
 -- ── Метаданные ──
 id       = "fictionzone"
 name     = "Fiction Zone"
-version  = "1.1.2"
+version  = "1.1.3"
 baseUrl  = "https://fictionzone.net/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/fictionzone.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/fictionzone.png"
 
 -- ── Хелперы ──
 
@@ -264,6 +264,26 @@ function getBookCoverImageUrl(bookUrl)
   local d = getDetails(bookUrl)
   if not d then return nil end
   return coverUrl(d.image)
+end
+
+function getBookAuthor(bookUrl)
+  local d = getDetails(bookUrl)
+  if not d or type(d.contributors) ~= "table" then return nil end
+  local authors, seen = {}, {}
+  for _, c in ipairs(d.contributors) do
+    if type(c) == "table" and type(c.role) == "string" and c.role:lower() == "author" then
+      local name = c.display_name
+      if type(name) ~= "string" or string_clean(name) == "" then name = c.raw_name end
+      if type(name) == "string" then
+        name = string_clean(name)
+        if name ~= "" and not seen[name] then
+          seen[name] = true
+          authors[#authors + 1] = name
+        end
+      end
+    end
+  end
+  return #authors > 0 and table.concat(authors, ", ") or nil
 end
 
 function getBookDescription(bookUrl)

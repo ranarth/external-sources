@@ -1,10 +1,10 @@
 -- Метаданные
 id       = "novelbuddy"
 name     = "NovelBuddy"
-version  = "3.0.4"
+version  = "3.0.5"
 baseUrl  = "https://novelbuddy.me"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelbuddy.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelbuddy.png"
 
 -- Отключаем детект turnstile — сайт его использует в обычном контенте
 cf_options = {
@@ -271,6 +271,23 @@ function getBookDescription(bookUrl)
         return string_trim(summary)
     end
     return nil
+end
+
+function getBookAuthor(bookUrl)
+    local manga = fetchMangaNextData(bookUrl)
+    if not manga or type(manga.authors) ~= "table" then return nil end
+    local names, seen = {}, {}
+    for _, a in ipairs(manga.authors) do
+        local name = type(a) == "table" and a.name or a
+        if type(name) == "string" then
+            name = string_clean(name)
+            if name ~= "" and not seen[name] then
+                seen[name] = true
+                table.insert(names, name)
+            end
+        end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
 end
 
 function getBookGenres(bookUrl)

@@ -1,9 +1,9 @@
 id       = "freewebnovel"
 name     = "FreeWebNovel"
-version  = "1.1.1"
+version  = "1.1.2"
 baseUrl  = "https://freewebnovel.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/freewebnovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/freewebnovel.png"
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail with a visible message on the
@@ -102,6 +102,32 @@ function getBookCoverImageUrl(bookUrl)
     src = html_attr(body, ".books img, .m-imgtxt img", "src")
   end
   return src ~= "" and absUrl(src) or nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, item in ipairs(html_select(body, ".m-imgtxt .txt .item")) do
+    local span = html_select_first(item.html, "span[title='Author']")
+    if span then
+      local authors, seen = {}, {}
+      for _, a in ipairs(html_select(item.html, ".right a")) do
+        local name = string_clean(a.text or "")
+        if name ~= "" and not seen[name] then
+          seen[name] = true
+          authors[#authors + 1] = name
+        end
+      end
+      if #authors > 0 then return table.concat(authors, ", ") end
+      local right = html_select_first(item.html, ".right")
+      if right then
+        local author = string_clean(right.text or "")
+        return author ~= "" and author or nil
+      end
+      return nil
+    end
+  end
+  return nil
 end
 
 function getBookDescription(bookUrl)

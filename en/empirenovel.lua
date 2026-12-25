@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "empirenovel"
 name     = "Empire Novel"
-version  = "2.4.2"
+version  = "2.4.3"
 baseUrl  = "https://www.empirenovel.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/empirenovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/empirenovel.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -224,6 +224,19 @@ function getBookCoverImageUrl(bookUrl)
   if cover ~= "" then return absUrl(cover) end
   cover = string_trim(html_attr(body, "img.rounded-3.lazyload[data-src]", "data-src"))
   if cover ~= "" then return absUrl(cover) end
+  return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = LIB("fetch").page(bookUrl)
+  if not body then return nil end
+  for _, row in ipairs(html_select(body, "div.show_details div.d-flex.justify-content-between")) do
+    local t = row.text
+    if t and string_starts_with(t, "Author") then
+      local author = string_clean(string.gsub(t, "^Author:?%s*", ""))
+      return author ~= "" and author or nil
+    end
+  end
   return nil
 end
 

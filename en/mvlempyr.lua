@@ -1,9 +1,9 @@
 id       = "mvlempyr.com"
 name     = "MVLEMPYR"
-version  = "1.0.8"
+version  = "1.0.9"
 baseUrl  = "https://www.mvlempyr.io"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mvlempyr.webp"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/mvlempyr.webp"
 
 local chapSite = "https://chap.heliosarchive.online/"
 
@@ -592,6 +592,16 @@ function getBookCoverImageUrl(bookUrl)
     if not body then return nil end
     local cover = html_attr(body, "img.novel-image", "src")
     return cover ~= "" and absUrl(cover) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    if checkCaptcha(body) then return nil end
+    local el = html_select_first(body, ".mobileauthorname")
+    if not el then return nil end
+    local author = string_clean(el.text or "")
+    return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)

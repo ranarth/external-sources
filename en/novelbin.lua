@@ -1,10 +1,10 @@
 -- ── Метаданные ───────────────────────────────────────────────────────────────
 id        = "NovelBin"
 name      = "Novel Bin"
-version   = "1.1.1"
+version   = "1.1.2"
 baseUrl   = "https://novelbin.com/"
 language  = "en"
-icon      = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelbin.png"
+icon      = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelbin.png"
 status    = "dead"
 
 -- ── Кэш страниц (1 запрос вместо 4–5) ────────────────────────────────────────
@@ -177,6 +177,23 @@ function getBookDescription(bookUrl)
   if not body then return nil end
   local el = html_select_first(body, "div.desc-text")
   return el and string_trim(el.text) or nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  for _, li in ipairs(html_select(body, "ul.info.info-meta li")) do
+    local h3 = html_select_first(li.html, "h3")
+    if h3 and string_trim(h3.text) == "Author:" then
+      local names = {}
+      for _, a in ipairs(html_select(li.html, "a")) do
+        local name = string_clean(a.text)
+        if name ~= "" then table.insert(names, name) end
+      end
+      return #names > 0 and table.concat(names, ", ") or nil
+    end
+  end
+  return nil
 end
 
 function getBookGenres(bookUrl)

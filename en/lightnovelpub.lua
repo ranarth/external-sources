@@ -1,9 +1,9 @@
 id       = "lightnovelpub"
 name     = "LightNovelPub"
-version  = "1.0.3"
+version  = "1.0.4"
 baseUrl  = "https://lightnovelpub.org"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/lightnovelpub.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/lightnovelpub.png"
 status   = "dead"
 
 -- ── Helpers ──────────────────────────────────────────────────────────────────
@@ -118,6 +118,18 @@ function getBookCoverImageUrl(bookUrl)
     if not body then return nil end
     local cover = html_attr(body, "meta[property='og:image']", "content")
     return cover ~= "" and absUrl(cover) or nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    local text = html_text(body) or ""
+    local author = text:match("Author:%s*([^<,\n]+)")
+        or text:match("Written by the author ([^.]+)%.")
+        or body:match("Written by the author ([^<.]+)%.")
+    if not author then return nil end
+    author = string_clean(author)
+    return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)

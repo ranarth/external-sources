@@ -1,10 +1,10 @@
 id       = "asurascans"
 name     = "Asura Scans"
--- Version: 1.7.3
-version  = "1.7.3"
+-- Version: 1.7.4
+version  = "1.7.4"
 baseUrl  = "https://asurascans.com"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/asurascans.webp"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/asurascans.webp"
 content_type = "manga"
 -- Browse page accepts search text + filters in one query (params verified in
 -- _astro/BrowseFilters.*.js): q, genres, status, type, sort, order, page.
@@ -311,6 +311,25 @@ function getBookTitle(bookUrl)
     if not body then return nil end
     local h1 = html_select_first(body, "h1")
     return h1 and string_clean(h1.text) or nil
+end
+
+-- Author from the JSON-LD ComicSeries block: author.name (Person).
+function getBookAuthor(bookUrl)
+    local body = fetch(bookUrl)
+    if not body then return nil end
+    for _, script in ipairs(html_select(body, "script[type='application/ld+json']")) do
+        local raw = script.html
+        if raw and string.find(raw, "ComicSeries", 1, true) then
+            local ok, data = pcall(json_parse, raw)
+            if ok and type(data) == "table" and data["@type"] == "ComicSeries"
+                and type(data.author) == "table"
+                and type(data.author.name) == "string" then
+                local author = string_clean(data.author.name)
+                if author ~= "" then return author end
+            end
+        end
+    end
+    return nil
 end
 
 function getBookCoverImageUrl(bookUrl)

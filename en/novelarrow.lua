@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "NovelArrow"
 name     = "Novel Arrow"
-version  = "1.0.7"
+version  = "1.0.8"
 baseUrl  = "https://novelarrow.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/novelarrow.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/novelarrow.png"
 
 -- ── Константы ─────────────────────────────────────────────────────────────────
 
@@ -199,6 +199,15 @@ function getBookDescription(bookUrl)
     local desc = data.novel_desc or ""
     desc = stripHtml(desc)
     return desc ~= "" and desc or nil
+end
+
+function getBookAuthor(bookUrl)
+    local nid = extractNovelId(bookUrl)
+    if not nid then return nil end
+    local data = fetchBookData(nid)
+    if not data or type(data.novel_author) ~= "string" then return nil end
+    local author = string_clean(data.novel_author)
+    return author ~= "" and author or nil
 end
 
 function getBookGenres(bookUrl)

@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id           = "mangakakalot"
 name         = "MangaKakalot"
-version      = "1.0.2"
+version      = "1.0.3"
 baseUrl      = "https://www.mangakakalot.gg"
 language     = "en"
-icon         = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mangakakalot.png"
+icon         = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/mangakakalot.png"
 content_type = "manga"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
@@ -266,6 +266,18 @@ function getBookTitle(bookUrl)
         og = regex_replace(og, "^Read\\s+", "")
         og = regex_replace(og, "\\s+Latest Chapter.*$", "")
         return string_clean(og)
+    end
+    return nil
+end
+
+function getBookAuthor(bookUrl)
+    local body = fetchPage(bookUrl)
+    if not body then return nil end
+    -- Longest label first: infoField prefix-matches, so "Author" would
+    -- also match an "Author(s):" / "Authors:" row and leave "(s): ..." behind.
+    for _, label in ipairs({ "Author(s)", "Authors", "Author" }) do
+        local v = infoField(body, label)
+        if v and v ~= "-" then return v end
     end
     return nil
 end

@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "nobadnovel"
 name     = "NoBadNovel"
-version  = "1.0.2"
+version  = "1.0.3"
 baseUrl  = "https://www.nobadnovel.com/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/nobadnovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/nobadnovel.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
@@ -118,6 +118,15 @@ function getBookCoverImageUrl(bookUrl)
   local el = html_select_first(body, "img[src*=cdn.nobadnovel]")
   if el then return absUrl(el.src) end
   return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = fetchPage(bookUrl)
+  if not body then return nil end
+  local el = html_select_first(body, "a[href*='/series?author=']")
+  if not el then return nil end
+  local author = string_clean(el.text or "")
+  return author ~= "" and author or nil
 end
 
 function getBookDescription(bookUrl)

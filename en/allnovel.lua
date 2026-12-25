@@ -1,10 +1,10 @@
 -- ── Метаданные ────────────────────────────────────────────────────────────────
 id       = "allnovel"
 name     = "AllNovel"
-version  = "1.0.7"
+version  = "1.0.8"
 baseUrl  = "https://allnovel.org/"
 language = "en"
-icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/allnovel.png"
+icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/allnovel.png"
 -- status = "dead"  -- домен allnovel.org мёртв: редиректит на novelfull.com,
 --                    который покрыт отдельным плагином en/novelfull.lua
 status   = "dead"
@@ -118,6 +118,32 @@ function getBookCoverImageUrl(bookUrl)
   local el = html_select_first(body, ".book img[src]")
   if el then return absUrl(el.src) end
   return nil
+end
+
+function getBookAuthor(bookUrl)
+  local body = LIB("fetch").page(bookUrl)
+  if not body then return nil end
+  local function collect(els)
+    local authors, seen = {}, {}
+    for _, a in ipairs(els) do
+      local name = string_clean(a.text or "")
+      if name ~= "" and not seen[name] then
+        seen[name] = true
+        authors[#authors + 1] = name
+      end
+    end
+    return authors
+  end
+  for _, div in ipairs(html_select(body, ".info div")) do
+    local h3 = html_select_first(div.html, "h3")
+    if h3 and string_trim(h3.text) == "Author:" then
+      local authors = collect(html_select(div.html, "a"))
+      if #authors > 0 then return table.concat(authors, ", ") end
+      break
+    end
+  end
+  local authors = collect(html_select(body, ".info-holder .info a[href*='/author/']"))
+  return #authors > 0 and table.concat(authors, ", ") or nil
 end
 
 function getBookDescription(bookUrl)
