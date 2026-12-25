@@ -4,7 +4,7 @@ name     = "Bookhamster"
 version  = "1.2.2"
 baseUrl  = "https://bookhamster.ru/"
 language = "ru"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/bookhamster.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/bookhamster.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 
