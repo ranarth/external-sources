@@ -5,7 +5,7 @@ version = "1.0.4"
 baseUrl  = "https://www.piaotia.com"
 language = "zh"
 charset  = "GBK"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/piaotia.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/piaotia.png"
 
 -- ── Хелперы ───────────────────────────────────────────────────────────────────
 

@@ -4,7 +4,7 @@ name     = "台灣小說網"
 version  = "1.0.1"
 baseUrl  = "https://www.xsw.tw"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/xsw.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/xsw.png"
 
 -- The site runs two hosts with different jobs:
 --   www — catalog, search and the full chapter list (/book/<id>/);

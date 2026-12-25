@@ -4,7 +4,7 @@ name     = "XBiquge"
 version  = "1.0.5"
 baseUrl  = "https://www.xbiquge.info/"
 language = "zh"
-icon     = "https://raw.githubusercontent.com/HnDK0/external-sources/refs/heads/v2/icons/xbiquge.png"
+icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/xbiquge.png"
 
 -- ── Changelog (1.0.0 → 1.0.1) ───────────────────────────────────────────────
 -- FIX: Multi-page chapter support. Biquge family chapters can be split
