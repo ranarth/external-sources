@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.2"
+version  = "1.0.3"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -39,6 +39,15 @@ content_type = "manga"
 -- Capture budget: at most one capture per operation; captured detail pages
 -- are session-cached (incl. a short failure cooldown) so the parallel
 -- getBook* calls cannot each burn a capture.
+--
+-- 1.0.3: catalog/search are WEBVIEW-FIRST on the browse page itself
+-- (user-suggested https://www.mgeko.cc/browse-comics/). The page is
+-- server-rendered: ?page=N and ?q=<query> are honoured server-side
+-- (verified live, 24 cards/page, pagination links ?page=N+1 present),
+-- so one capture of the rendered page replaces the /data/ JSON call
+-- that 403s on-device. The JSON endpoint + /search/ page remain only as
+-- fallbacks when a capture yields nothing. Card parsing also falls back
+-- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -182,6 +191,26 @@ local function parseCards(resultsHtml)
             end
         end
     end
+    if #items == 0 then
+        -- WebView DOM variant: bare /manga/ anchors with a cover/title.
+        for _, a in ipairs(html_select(resultsHtml, "a[href*='/manga/']")) do
+            local url = bookUrlOf(a.href)
+            if url and not seen[url] then
+                local img = html_select_first(a.html, "img")
+                local title = string_clean(a:attr("title") or "")
+                if title == "" and img then
+                    title = string_clean(img:attr("alt") or "")
+                end
+                if title ~= "" then
+                    seen[url] = true
+                    local item = { title = title, url = url }
+                    local cover = coverSrc(img)
+                    if cover ~= "" then item.cover = cover end
+                    table.insert(items, item)
+                end
+            end
+        end
+    end
     return items
 end
 
@@ -229,21 +258,23 @@ local function capturedCards(url, page, seenKey)
             table.insert(items, item)
         end
     end
-    return items, #items > 0
+    local hasNext = #items > 0
+        and string.find(html, "page=" .. (page + 1), 1, true) ~= nil
+    return items, hasNext
 end
 
 function getCatalogList(index)
     local page = (index or 0) + 1
-    local items, hasNext, ok = browse(baseUrl
-        .. "/browse-comics/data/?page=" .. page .. "&sort=latest&safe_mode=1")
-    if not ok or (page == 1 and #items == 0) then
-        local capItems, capHasNext = capturedCards(baseUrl
-            .. "/browse-comics/?page=" .. page .. "&sort=latest&safe_mode=1",
-            page, "catalog")
-        if #capItems > 0 then
-            return { items = capItems, hasNext = capHasNext }
-        end
+    -- WebView-first on the browse page itself (1.0.3).
+    local capItems, capHasNext = capturedCards(baseUrl
+        .. "/browse-comics/?page=" .. page .. "&sort=latest&safe_mode=1",
+        page, "catalog")
+    if #capItems > 0 then
+        return { items = capItems, hasNext = capHasNext }
     end
+    log_error("mgeko: browse capture empty page=" .. page .. ", trying data endpoint")
+    local items, hasNext = browse(baseUrl
+        .. "/browse-comics/data/?page=" .. page .. "&sort=latest&safe_mode=1")
     return { items = items, hasNext = hasNext }
 end
 
@@ -290,26 +321,22 @@ function getCatalogSearch(index, query)
     end
     local q = string_trim(query)
     local page = (index or 0) + 1
-    local items, hasNext, ok = browse(baseUrl
+    -- WebView-first: the browse page honours ?q= server-side (1.0.3).
+    local capItems, capHasNext = capturedCards(baseUrl
+        .. "/browse-comics/?q=" .. url_encode(q)
+        .. "&page=" .. page .. "&sort=latest&safe_mode=1",
+        page, "search:" .. q)
+    if #capItems > 0 then
+        return { items = capItems, hasNext = capHasNext }
+    end
+    log_error("mgeko: search capture empty q=" .. q .. ", trying HTTP paths")
+    local items, hasNext = browse(baseUrl
         .. "/browse-comics/data/?q=" .. url_encode(q)
         .. "&page=" .. page .. "&sort=latest&safe_mode=1")
     if #items > 0 then
         return { items = items, hasNext = hasNext }
     end
-    local fallback, fallbackOk = searchFallback(index, q)
-    if #fallback.items > 0 then return fallback end
-    -- Both HTTP paths failed (403 throw / error): one capture of the
-    -- rendered browse page. Skipped when HTTP answered fine with no
-    -- results, so a genuine no-match search burns no capture.
-    if not ok or not fallbackOk then
-        local capItems, capHasNext = capturedCards(baseUrl
-            .. "/browse-comics/?q=" .. url_encode(q)
-            .. "&page=" .. page .. "&sort=latest&safe_mode=1",
-            page, "search:" .. q)
-        if #capItems > 0 then
-            return { items = capItems, hasNext = capHasNext }
-        end
-    end
+    local fallback = searchFallback(index, q)
     return fallback
 end
 
