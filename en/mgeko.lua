@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.5"
+version  = "1.0.6"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -49,29 +49,16 @@ content_type = "manga"
 -- fallbacks when a capture yields nothing. Card parsing also falls back
 -- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
 --
--- 1.0.5: 1.0.4 could error the whole book page: an HTTP detail page
--- without author markup forced a WebView capture on top of a working
--- page, a failed capture was retried by every getBook* call, and any
--- throw inside the new author parsing (selector/regex) propagated.
--- Detail pages are now cached as-is (capture only when HTTP yields no
--- detail page at all), failures are negative-cached, and the author
--- getter can never throw.
+-- 1.0.6: author-info changes from 1.0.4/1.0.5 reverted at user request
+-- (catalog worked at 1.0.3, broke after author info was added).
+-- Catalog/search are back to pure 1.0.3 behaviour: WebView-first on
+-- /browse-comics/, and the /browse-comics/data/ JSON endpoint is no
+-- longer called at all -- on-device it 403s, the engine throws Network,
+-- and that error is what the app surfaces for the whole catalog when a
+-- capture comes back empty. An empty capture now retries once with a
+-- longer settle instead. Author is back to the simple pre-1.0.4 read
+-- (.author a, "Updating" skipped); many titles genuinely have no author.
 --
--- 1.0.4: author showed on no title on-device, even ones whose detail page
--- carries a real author (many titles genuinely say "Updating"). The old
--- getter had four ways to lose it: it only read .author a inside the
--- .novel-header fragment and never fell through to the rest of the body
--- when that scope yielded a placeholder; a placeholder title attribute
--- ("Updating") shadowed a real link text; an HTTP body containing only
--- og:title counted as a detail page, so the WebView capture never ran;
--- and a captured page was session-cached forever, so one early/incomplete
--- capture stuck. Author now tries, in order, header then whole body:
--- .author a / [itemprop=author] / .author span / .author-name / author
--- links (text, title and content attributes, href slug last), then
--- meta author, JSON-LD author, and a raw-markup regex. Captured pages
--- expire after two minutes; an HTTP detail page with no author marker
--- at all also falls through to one capture.
-
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
 local _libs
@@ -237,40 +224,19 @@ local function parseCards(resultsHtml)
     return items
 end
 
--- Browse endpoint (catalog + search). Returns items, hasNext, ok where ok
--- is false when the request/parse failed (vs. a legitimately empty page),
--- so callers know whether the WebView fallback is worth a capture.
-local function browse(url)
-    local r = safeGet(url)
-    if not r or not r.success then
-        log_error("mgeko: browse request failed code=" .. tostring(r and r.code) .. " " .. url)
-        return {}, false, false
-    end
-    local ok, data = pcall(json_parse, r.body or "")
-    if not ok or type(data) ~= "table" then
-        log_error("mgeko: json_parse failed for " .. url)
-        return {}, false, false
-    end
-    local items = parseCards(data.results_html)
-    local page, numPages = tonumber(data.page), tonumber(data.num_pages)
-    local hasNext
-    if page and numPages then
-        hasNext = page < numPages
-    else
-        hasNext = #items > 0
-    end
-    return items, hasNext and #items > 0, true
-end
-
--- Rendered browse page fallback: same .comic-card DOM the data endpoint's
+-- Rendered browse page (1.0.3 catalog/search path): same .comic-card DOM the data endpoint's
 -- results_html carries. Whether the HTML page honours ?page= is unverified,
 -- so captured pages are deduped against earlier captured pages of the same
 -- listing (reset on page 1): if pagination is ignored, the repeat page
 -- comes back all-duplicates and scrolling stops instead of looping.
 local _captureSeen = {}
 local function capturedCards(url, page, seenKey)
-    local okCap, html = pcall(captureHtml, url, ".comic-card", 3500)
-    if not okCap then html = nil end
+    local html = captureHtml(url, ".comic-card", 3500)
+    if not html then
+        -- One retry with a longer settle: a slow first render must not
+        -- fall through to the /data/ endpoint that 403s on-device.
+        html = captureHtml(url, ".comic-card", 7000)
+    end
     if not html then return {}, false end
     if page <= 1 then _captureSeen[seenKey] = {} end
     local seen = _captureSeen[seenKey] or {}
@@ -293,50 +259,10 @@ function getCatalogList(index)
     local capItems, capHasNext = capturedCards(baseUrl
         .. "/browse-comics/?page=" .. page .. "&sort=latest&safe_mode=1",
         page, "catalog")
-    if #capItems > 0 then
-        return { items = capItems, hasNext = capHasNext }
+    if #capItems == 0 then
+        log_error("mgeko: browse capture empty page=" .. page)
     end
-    log_error("mgeko: browse capture empty page=" .. page .. ", trying data endpoint")
-    local items, hasNext = browse(baseUrl
-        .. "/browse-comics/data/?page=" .. page .. "&sort=latest&safe_mode=1")
-    return { items = items, hasNext = hasNext }
-end
-
--- Fallback search page, only used when the browse search returns nothing.
--- Returns the result table plus ok=false when the request itself failed.
-local function searchFallback(index, query)
-    local page = (index or 0) + 1
-    local url = baseUrl .. "/search/?search=" .. url_encode(query)
-        .. "&results=" .. page
-    local r = safeGet(url)
-    if not r or not r.success then
-        log_error("mgeko: search request failed code=" .. tostring(r and r.code) .. " " .. url)
-        return { items = {}, hasNext = false }, false
-    end
-    local items, seen = {}, {}
-    for _, row in ipairs(html_select(r.body, ".novel-item")) do
-        local titleEl = html_select_first(row.html, ".novel-title a")
-            or html_select_first(row.html, ".novel-title")
-        local linkEl = html_select_first(row.html, "a[href*='/manga/']")
-        local url2 = bookUrlOf(titleEl and titleEl.href)
-            or bookUrlOf(linkEl and linkEl.href)
-        if url2 and not seen[url2] then
-            local title = titleEl and string_clean(titleEl.text or "") or ""
-            local img = html_select_first(row.html, ".novel-cover img")
-                or html_select_first(row.html, "img")
-            if title == "" and img then
-                title = string_clean(img:attr("alt") or "")
-            end
-            if title ~= "" then
-                seen[url2] = true
-                local item = { title = title, url = url2 }
-                local cover = coverSrc(img)
-                if cover ~= "" then item.cover = cover end
-                table.insert(items, item)
-            end
-        end
-    end
-    return { items = items, hasNext = #items > 0 }, true
+    return { items = capItems, hasNext = capHasNext }
 end
 
 function getCatalogSearch(index, query)
@@ -350,79 +276,35 @@ function getCatalogSearch(index, query)
         .. "/browse-comics/?q=" .. url_encode(q)
         .. "&page=" .. page .. "&sort=latest&safe_mode=1",
         page, "search:" .. q)
-    if #capItems > 0 then
-        return { items = capItems, hasNext = capHasNext }
+    if #capItems == 0 then
+        log_error("mgeko: search capture empty q=" .. q)
     end
-    log_error("mgeko: search capture empty q=" .. q .. ", trying HTTP paths")
-    local items, hasNext = browse(baseUrl
-        .. "/browse-comics/data/?q=" .. url_encode(q)
-        .. "&page=" .. page .. "&sort=latest&safe_mode=1")
-    if #items > 0 then
-        return { items = items, hasNext = hasNext }
-    end
-    local fallback = searchFallback(index, q)
-    return fallback
+    return { items = capItems, hasNext = capHasNext }
 end
 
 -- ── Book metadata ──
 
--- Captured detail pages, cached by URL for two minutes: the getBook*
--- sequence must share one capture, but a capture taken before the page
--- finished rendering (or while the author was still a placeholder) must
--- not stick for the whole session. Failures cool down for a minute so a
--- blocked page does not burn one capture per getBook* call.
-local _detailCache, _detailFailedAt = {}, {}
-local DETAIL_CACHE_TTL = 120
-
--- og:title alone is not a detail page: it sits in <head> of interstitial
--- and partial responses too, and accepting it meant the capture fallback
--- (the only path that works on-device) never ran.
-local function looksLikeDetail(body)
-    return type(body) == "string" and body ~= ""
-        and string.find(body, "novel-header", 1, true) ~= nil
-end
-
-local function hasAuthorMarker(body)
-    return string.find(body, 'itemprop="author"', 1, true) ~= nil
-        or string.find(body, "itemprop='author'", 1, true) ~= nil
-        or string.find(body, 'class="author', 1, true) ~= nil
-        or string.find(body, "class='author", 1, true) ~= nil
-        or string.find(body, "/author/", 1, true) ~= nil
-end
+-- Session-cached detail page: the parallel getBook* calls share one
+-- fetch/capture. HTTP first, one WebView capture if HTTP yields nothing.
+local _detailCache = {}
 
 local function detailBody(bookUrl)
     local url = normalizeBookUrl(bookUrl)
     local cached = _detailCache[url]
-    if cached and os.time() - cached.at < DETAIL_CACHE_TTL then
-        return cached.body or nil
-    end
+    if cached ~= nil then return cached or nil end
     local ok, body = pcall(fetchPage, url)
     if not ok then
         log_error("mgeko: detail fetch threw for " .. tostring(url)
             .. ": " .. tostring(body))
         body = nil
-    elseif not looksLikeDetail(body) then
+    elseif type(body) ~= "string" or body == "" then
         body = nil
     end
-    if body then
-        -- A working detail page is cached as-is, author markup or not:
-        -- forcing a capture here (1.0.4) could error/timeout the whole
-        -- book page for the sake of one optional field.
-        _detailCache[url] = { body = body, at = os.time() }
-        return body
+    if not body then
+        body = captureHtml(url, ".novel-header", 2500)
     end
-    local failedAt = _detailFailedAt[url]
-    if failedAt and os.time() - failedAt < 60 then return nil end
-    local html = captureHtml(url, ".novel-header", 2500)
-    if looksLikeDetail(html) then
-        _detailCache[url] = { body = html, at = os.time() }
-        return html
-    end
-    -- Negative-cache so the remaining getBook* calls in this sequence do
-    -- not each repeat the fetch + capture.
-    _detailFailedAt[url] = os.time()
-    _detailCache[url] = { body = false, at = os.time() }
-    return nil
+    _detailCache[url] = body or false
+    return body
 end
 
 -- Detail fields live in .novel-header; fall back to the whole page in case
@@ -475,157 +357,21 @@ function getBookCoverImageUrl(bookUrl)
     return og and og ~= "" and absUrl(og) or nil
 end
 
--- "Updating"/"Unknown"/"-" are placeholders shown when the site does not
--- know the author yet; they must never shadow a real name carried by
--- another attribute or another node, so every candidate is filtered on
--- its own instead of taking the first non-empty one.
-local AUTHOR_PLACEHOLDERS = {
-    ["updating"] = true, ["updating..."] = true, ["unknown"] = true,
-    ["unknown author"] = true, ["-"] = true, ["--"] = true,
-    ["n/a"] = true, ["na"] = true, ["none"] = true,
-    ["not provided"] = true, ["author"] = true, ["authors"] = true,
-}
-
-local function cleanAuthorName(raw)
-    if type(raw) ~= "string" then return nil end
-    local name = string_clean(raw:gsub("&amp;", "&"))
-    -- Strip a leading label ("Author: X", "by X") and anything from an
-    -- Artist label on, in case a whole info block was captured as text.
-    name = string_trim(regex_replace(name,
-        "^(?i)(authors?|by)(\\s*[:\\-]\\s*|\\s+)", ""))
-    local artistAt = string.find(string.lower(name), "artist:", 1, true)
-    if artistAt then name = string_trim(string.sub(name, 1, artistAt - 1)) end
-    name = string_trim(regex_replace(name, "[,;]+$", ""))
-    if name == "" or #name > 100 then return nil end
-    if AUTHOR_PLACEHOLDERS[string.lower(name)] then return nil end
-    return name
-end
-
--- Last resort for a link whose text/title are placeholders: the author
--- slug itself ("/author/wenyuan-culture/" -> "Wenyuan Culture").
-local function authorFromHref(href)
-    if type(href) ~= "string" then return nil end
-    local slug = string.match(href, "/author/([^/?#]+)")
-    if not slug or string.match(slug, "^%d+$") then return nil end
-    local name = slug:gsub("[-_]+", " ")
-    name = name:gsub("(%a)([%w']*)", function(first, rest)
-        return string.upper(first) .. rest
-    end)
-    return cleanAuthorName(name)
-end
-
-local function collectAuthors(els)
-    local names, seen = {}, {}
-    for _, el in ipairs(els) do
-        -- Text first (title can be a tooltip), then title, then a
-        -- microdata content attribute; the href slug only if all three
-        -- are placeholders/empty.
-        local name = cleanAuthorName(el.text)
-            or cleanAuthorName(el:attr("title"))
-            or cleanAuthorName(el:attr("content"))
-            or authorFromHref(el.href)
-        if name and not seen[name] then
-            seen[name] = true
-            names[#names + 1] = name
-        end
-    end
-    return names
-end
-
-local function jsonLdAuthors(body)
-    local names, seen = {}, {}
-    local function add(value)
-        local name
-        if type(value) == "string" then
-            name = cleanAuthorName(value)
-        elseif type(value) == "table" then
-            if type(value.name) == "string" then
-                name = cleanAuthorName(value.name)
-            else
-                for _, item in ipairs(value) do add(item) end
-            end
-        end
-        if name and not seen[name] then
-            seen[name] = true
-            names[#names + 1] = name
-        end
-    end
-    for _, script in ipairs(html_select(body, "script")) do
-        if script:attr("type") == "application/ld+json" then
-        local ok, data = pcall(json_parse, script.html or script.text or "")
-        if ok and type(data) == "table" then
-            add(data.author)
-            if type(data["@graph"]) == "table" then
-                for _, item in ipairs(data["@graph"]) do
-                    if type(item) == "table" then add(item.author) end
-                end
-            end
-        end
-        end
-    end
-    return names
-end
-
--- Raw-markup fallback for when the parsed DOM lost the author node
--- (invalid nesting, template/noscript wrapping in the captured DOM).
-local function rawMarkupAuthors(body)
-    local candidates = {
-        string.match(body, 'itemprop=["\']author["\'][^>]*>([^<]+)'),
-        string.match(body,
-            'class=["\'][^"\']*author[^"\']*["\'][^>]*>.-title=["\']([^"\']+)["\']'),
-        string.match(body,
-            'class=["\'][^"\']*author[^"\']*["\'][^>]*>%s*<a[^>]*>([^<]+)'),
-    }
-    for _, raw in ipairs(candidates) do
-        local name = cleanAuthorName(raw)
-        if name then return { name } end
-    end
-    local slugName = authorFromHref(
-        string.match(body, 'href=["\']([^"\']*/author/[^"\']*)["\']'))
-    return slugName and { slugName } or {}
-end
-
-local function bookAuthorImpl(bookUrl)
+-- Simple author read (pre-1.0.4): .author a title/text, skipping the
+-- "Updating"/"Unknown" placeholders the site shows when it does not
+-- know the author. Many titles genuinely have no author row.
+function getBookAuthor(bookUrl)
     local body = detailBody(bookUrl)
     if not body then return nil end
-    -- Header scope first, then the whole body: the old code stopped at
-    -- the header fragment even when it only held a placeholder, and the
-    -- fragment reparse can also drop nodes the full page keeps.
-    local scopes = { detailScope(body) }
-    if scopes[1] ~= body then scopes[#scopes + 1] = body end
-    local selectors = {
-        ".author a", ".authors a", "[itemprop='author']",
-        ".author span", ".author-name a", ".author-name",
-        "a[href*='/author/']", ".author",
-    }
-    for _, scope in ipairs(scopes) do
-        for _, selector in ipairs(selectors) do
-            local names = collectAuthors(html_select(scope, selector))
-            if #names > 0 then return table.concat(names, ", ") end
-        end
-    end
-    local meta = cleanAuthorName(
-        html_attr(body, "meta[name='author']", "content"))
-        or cleanAuthorName(
-            html_attr(body, "meta[property='article:author']", "content"))
-    if meta then return meta end
-    local names = jsonLdAuthors(body)
-    if #names == 0 then names = rawMarkupAuthors(body) end
-    if #names > 0 then return table.concat(names, ", ") end
-    log_error("mgeko: no author found for " .. tostring(bookUrl)
-        .. " bodyLen=" .. #body
-        .. " authorMarker=" .. tostring(hasAuthorMarker(body)))
-    return nil
-end
-
-function getBookAuthor(bookUrl)
-    local ok, author = pcall(bookAuthorImpl, bookUrl)
-    if not ok then
-        log_error("mgeko: author parse threw for " .. tostring(bookUrl)
-            .. ": " .. tostring(author))
+    local el = selectFirstScoped(body, ".author a")
+    if not el then return nil end
+    local name = string_clean(el:attr("title") or "")
+    if name == "" then name = string_clean(el.text or "") end
+    local lower = string.lower(name)
+    if name == "" or lower == "updating" or lower == "unknown" then
         return nil
     end
-    return author
+    return name
 end
 
 function getBookDescription(bookUrl)
