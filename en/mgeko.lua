@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.9"
+version  = "1.0.10"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -10,13 +10,10 @@ content_type = "manga"
 -- the live site is mgeko.cc, keiyoushi MangaRawClub baseUrl www.mgeko.cc).
 --
 -- Surface verified live:
---   GET /browse-comics/data/?page=N&sort=latest&safe_mode=1
---       -> JSON { results_html, total_results, page, num_pages }
---          cards .comic-card, title .comic-card__title a,
---          cover .comic-card__cover img (data-src/src), href /manga/<slug>/
---   Search: same endpoint with q=<query> (keiyoushi browse search);
---          fallback GET /search/?search=<query>&results=N
---          (.novel-item / .novel-title / .novel-cover img) if browse is empty.
+--   Catalog/search: WebView capture of /browse-comics/?page=N&sort=latest
+--          &safe_mode=1 (search adds q=<query>), cards .comic-card,
+--          title .comic-card__title a, cover .comic-card__cover img
+--          (data-src/src), href /manga/<slug>/.
 --   Detail /manga/<slug>/: .novel-header, author .author a (title attr),
 --          description .description, genres .categories a[href*=genre],
 --          status div.header-stats strong.completed/ongoing,
@@ -49,11 +46,11 @@ content_type = "manga"
 -- fallbacks when a capture yields nothing. Card parsing also falls back
 -- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
 --
--- 1.0.9: reverted to the exact 1.0.3 catalog/search/detail behaviour
--- (the version confirmed working on-device): WebView-first capture of
--- /browse-comics/, the /browse-comics/data/ JSON endpoint only as a
--- fallback when a capture yields nothing, simple author read. The
--- 1.0.4-1.0.8 author and later catalog changes are removed.
+-- 1.0.10: catalog/search are capture-only. The /browse-comics/data/
+-- endpoint is never called: on-device its 403 surfaces as a host
+-- Network throw that pcall cannot catch, aborting the whole catalog
+-- call. One WebView capture of /browse-comics/ with a longer settle
+-- and waitFor=.comic-card; empty capture returns empty, no HTTP fallback.
 --
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -234,7 +231,7 @@ end
 local _captureSeen = {}
 
 local function capturedCards(url, page, seenKey)
-    local html = captureHtml(url, ".comic-card")
+    local html = captureHtml(url, ".comic-card", 8000)
     local items, hasNext = {}, false
     if html then
         items = parseCards(html)
@@ -254,64 +251,13 @@ local function capturedCards(url, page, seenKey)
     return out, hasNext and #out > 0
 end
 
--- /data/ JSON fallback (1.0.3): only called when the browse-page
--- capture yielded nothing. pcall'd via safeGet, so a 403 throw here
--- returns empty instead of surfacing as a catalog Network error.
-local function dataCards(qs, page)
-    local r = safeGet(baseUrl .. "/browse-comics/data/?" .. qs)
-    if not r or not r.success or type(r.body) ~= "string" then
-        return {}, false
-    end
-    local ok, data = pcall(json_parse, r.body)
-    if not ok or type(data) ~= "table" then return {}, false end
-    local items = parseCards(data.results_html or "")
-    local hasNext = #items > 0
-        and (tonumber(data.page) or page) < (tonumber(data.num_pages) or 0)
-    return items, hasNext
-end
-
--- /search/ page fallback for search (1.0.3), .novel-item cards.
-local function searchPageCards(q)
-    local r = safeGet(baseUrl .. "/search/?search=" .. url_encode(q)
-        .. "&results=50")
-    if not r or not r.success or type(r.body) ~= "string" then
-        return {}
-    end
-    local items, seen = {}, {}
-    for _, el in ipairs(html_select(r.body, ".novel-item")) do
-        local titleEl = html_select_first(el.html, ".novel-title a")
-            or html_select_first(el.html, "a[href*='/manga/']")
-        local url = titleEl and bookUrlOf(titleEl.href) or nil
-        if url and not seen[url] then
-            local title = string_clean(titleEl.text or "")
-            local img = html_select_first(el.html, ".novel-cover img")
-                or html_select_first(el.html, "img")
-            if title == "" and img then
-                title = string_clean(img:attr("alt") or "")
-            end
-            if title ~= "" then
-                seen[url] = true
-                local item = { title = title, url = url }
-                local cover = coverSrc(img)
-                if cover ~= "" then item.cover = cover end
-                table.insert(items, item)
-            end
-        end
-    end
-    return items
-end
-
 function getCatalogList(index)
     local page = (index or 0) + 1
     -- WebView-first on the browse page itself (1.0.3).
     local qs = "page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
         .. "/browse-comics/?" .. qs, page, "catalog")
-    if #capItems > 0 then
-        return { items = capItems, hasNext = capHasNext }
-    end
-    local items, hasNext = dataCards(qs, page)
-    return { items = items, hasNext = hasNext }
+    return { items = capItems, hasNext = capHasNext }
 end
 
 function getCatalogSearch(index, query)
@@ -325,15 +271,7 @@ function getCatalogSearch(index, query)
         .. "&page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
         .. "/browse-comics/?" .. qs, page, "search:" .. q)
-    if #capItems > 0 then
-        return { items = capItems, hasNext = capHasNext }
-    end
-    local items, hasNext = dataCards(qs, page)
-    if #items == 0 and page <= 1 then
-        items = searchPageCards(q)
-        hasNext = false
-    end
-    return { items = items, hasNext = hasNext }
+    return { items = capItems, hasNext = capHasNext }
 end
 
 -- ── Book metadata ──
