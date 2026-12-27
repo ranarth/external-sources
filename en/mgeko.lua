@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.6"
+version  = "1.0.7"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -59,6 +59,13 @@ content_type = "manga"
 -- longer settle instead. Author is back to the simple pre-1.0.4 read
 -- (.author a, "Updating" skipped); many titles genuinely have no author.
 --
+-- 1.0.7: catalog "not found" on-device -- ad slots (pubadx) / overlays
+-- can swallow the first capture of /browse-comics/. Capture now retries
+-- up to 3x with longer settles (6s/8s/12s); attempt 2 clicks .footer,
+-- which scrolls the page to the bottom (host click = scrollIntoView)
+-- without navigating, forcing lazy content past the ad layer. First
+-- capture that parses to cards wins; /data/ endpoint still never called.
+--
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
 local _libs
@@ -105,10 +112,11 @@ end
 
 -- One rendered-DOM capture; returns the capture table or nil. waitFor
 -- selectors must avoid "/" and "^" (host selector validation rejects them).
-local function capturePage(url, waitFor, settle)
+local function capturePage(url, waitFor, settle, clicks)
     if type(webview_capture) ~= "function" then return nil end
     local ok, cap = pcall(webview_capture, url, {
         waitFor = waitFor,
+        clicks  = clicks,
         settle  = settle or 3500,
         capture = true,
         probe   = true,
@@ -126,8 +134,8 @@ local function capturePage(url, waitFor, settle)
     return cap
 end
 
-local function captureHtml(url, waitFor, settle)
-    local cap = capturePage(url, waitFor, settle)
+local function captureHtml(url, waitFor, settle, clicks)
+    local cap = capturePage(url, waitFor, settle, clicks)
     if cap and type(cap.html) == "string" and cap.html ~= "" then
         return cap.html
     end
@@ -211,6 +219,10 @@ local function parseCards(resultsHtml)
                 if title == "" and img then
                     title = string_clean(img:attr("alt") or "")
                 end
+                if title == "" then
+                    local t = string_clean(a.text or "")
+                    if #t >= 2 and #t <= 120 then title = t end
+                end
                 if title ~= "" then
                     seen[url] = true
                     local item = { title = title, url = url }
@@ -231,11 +243,24 @@ end
 -- comes back all-duplicates and scrolling stops instead of looping.
 local _captureSeen = {}
 local function capturedCards(url, page, seenKey)
-    local html = captureHtml(url, ".comic-card", 3500)
-    if not html then
-        -- One retry with a longer settle: a slow first render must not
-        -- fall through to the /data/ endpoint that 403s on-device.
-        html = captureHtml(url, ".comic-card", 7000)
+    -- Ad-robust capture (1.0.7): up to 3 attempts, longer settles,
+    -- attempt 2 scrolls to .footer past the ad layer. Accept the first
+    -- capture that actually parses to cards (an ad overlay page can
+    -- return non-empty HTML with zero cards).
+    local attempts = {
+        { waitFor = ".comic-card", settle = 6000 },
+        { waitFor = ".comic-card", settle = 8000, clicks = { ".footer" } },
+        { waitFor = ".comic-card__title", settle = 12000 },
+    }
+    local html
+    for i, att in ipairs(attempts) do
+        local h = captureHtml(url, att.waitFor, att.settle, att.clicks)
+        if h and #parseCards(h) > 0 then
+            html = h
+            break
+        end
+        log_error("mgeko: browse capture attempt " .. i .. " empty " .. url)
+        html = html or h
     end
     if not html then return {}, false end
     if page <= 1 then _captureSeen[seenKey] = {} end
