@@ -247,12 +247,16 @@ end
 function getBookAuthor(bookUrl)
     local body = fetch(bookUrl)
     if not body then return nil end
+    -- Author only: the Artist field is a different credit and must not be
+    -- merged in or used as a fallback. "Unknown"/"Updating"/"-" are the
+    -- site's placeholders when it does not know the author yet.
     local author = infoField(body, "Author")
-    local artist = infoField(body, "Artist")
-    if author and artist and artist ~= author then
-        return author .. ", " .. artist
+    if not author then return nil end
+    local lower = author:lower()
+    if lower == "unknown" or lower == "updating" or author == "-" then
+        return nil
     end
-    return author or artist
+    return author
 end
 
 function getBookStatus(bookUrl)

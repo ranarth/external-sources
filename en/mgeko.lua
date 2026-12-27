@@ -263,11 +263,13 @@ function getBookAuthor(bookUrl)
     if not body then return nil end
     local names, seen = {}, {}
     for _, a in ipairs(selectAllScoped(body, ".author a")) do
-        -- The author name is in the title attribute; "Updating" is the
-        -- placeholder shown when the site does not know the author yet.
+        -- The author name is in the title attribute; "Updating"/"Unknown"/"-"
+        -- are placeholders shown when the site does not know the author yet.
         local name = string_clean(a:attr("title") or "")
         if name == "" then name = string_clean(a.text or "") end
-        if name ~= "" and string.lower(name) ~= "updating" and not seen[name] then
+        local lower = string.lower(name)
+        if name ~= "" and lower ~= "updating" and lower ~= "unknown"
+            and name ~= "-" and not seen[name] then
             seen[name] = true
             names[#names + 1] = name
         end
