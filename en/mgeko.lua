@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.11"
+version  = "1.0.12"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -10,8 +10,9 @@ content_type = "manga"
 -- the live site is mgeko.cc, keiyoushi MangaRawClub baseUrl www.mgeko.cc).
 --
 -- Surface verified live:
---   Catalog/search: WebView capture of /browse-comics/?page=N&sort=latest
---          &safe_mode=1 (search adds q=<query>), cards .comic-card,
+--   Catalog/search: GET /browse-comics/data/?page=N&sort=latest
+--          &safe_mode=1 (search adds q=<query>) JSON results_html,
+--          cards .comic-card,
 --          title .comic-card__title a, cover .comic-card__cover img
 --          (data-src/src), href /manga/<slug>/.
 --   Detail /manga/<slug>/: .novel-header, author .author a (title attr),
@@ -26,40 +27,10 @@ content_type = "manga"
 -- safe_mode=1 is sent on every catalog/search request so NSFW titles stay
 -- hidden; adult genre labels are also filtered out of the detail metadata.
 --
--- 1.0.2: the site 403s the app's HTTP client on-device and the engine
--- THROWS a Network error on that 403 instead of returning r.success=false,
--- so every unprotected http_get aborted the call and no fallback ever ran.
--- All requests now go through pcall (safeGet / pcall'd fetch lib), and
--- catalog, search, detail, chapter list and pages each fall back to ONE
--- webview_capture of the rendered page (the WebView passes where the raw
--- client is blocked), parsed with the same selectors as the HTTP path.
--- Capture budget: at most one capture per operation; captured detail pages
--- are session-cached (incl. a short failure cooldown) so the parallel
--- getBook* calls cannot each burn a capture.
---
--- 1.0.3: catalog/search are WEBVIEW-FIRST on the browse page itself
--- (user-suggested https://www.mgeko.cc/browse-comics/). The page is
--- server-rendered: ?page=N and ?q=<query> are honoured server-side
--- (verified live, 24 cards/page, pagination links ?page=N+1 present),
--- so one capture of the rendered page replaces the /data/ JSON call
--- that 403s on-device. The JSON endpoint + /search/ page remain only as
--- fallbacks when a capture yields nothing. Card parsing also falls back
--- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
---
--- 1.0.10: catalog/search are capture-only. The /browse-comics/data/
--- endpoint is never called: on-device its 403 surfaces as a host
--- Network throw that pcall cannot catch, aborting the whole catalog
--- call. One WebView capture of /browse-comics/ with a longer settle
--- and waitFor=.comic-card; empty capture returns empty, no HTTP fallback.
---
--- 1.0.11: browse capture still came back empty on-device (floating ads /
--- changed card DOM: live browse anchors now carry rating+title+synopsis
--- in one link, so the old <=120-char anchor-title fallback rejected
--- every card). Generic /manga/ anchors are now always merged in, title
--- from heading/title/alt or humanised slug. If browse capture yields
--- nothing, fall back to capturing /sitemap_2.xml (verified live, recent
--- /manga/ URLs with lastmod) and paginate/filter it locally. Still no
--- /data/ http_get anywhere in catalog/search.
+-- 1.0.12: reverted to exact 1.0.0 behaviour at user request. Catalog/
+-- search use GET /browse-comics/data/ JSON (safe_mode=1, browser headers),
+-- results_html .comic-card cards + num_pages. No WebView capture, sitemap,
+-- eval or retry layers added in 1.0.2-1.0.11.
 --
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -103,39 +74,6 @@ local function safeGet(url)
         return nil, r
     end
     return r
-end
-
--- One rendered-DOM capture; returns the capture table or nil. waitFor
--- selectors must avoid "/" and "^" (host selector validation rejects them).
-local function capturePage(url, waitFor, settle, clicks)
-    if type(webview_capture) ~= "function" then return nil end
-    local ok, cap = pcall(webview_capture, url, {
-        waitFor = waitFor,
-        clicks  = clicks,
-        settle  = settle or 3500,
-        capture = true,
-        probe   = true,
-        timeout = 60000,
-    })
-    if not ok then
-        log_error("mgeko: webview_capture threw for " .. tostring(url)
-            .. ": " .. tostring(cap))
-        return nil
-    end
-    if type(cap) ~= "table" then
-        log_error("mgeko: webview_capture returned nothing for " .. tostring(url)
-            .. " (capture limit/timeout/blocked?)")
-        return nil
-    end
-    return cap
-end
-
-local function captureHtml(url, waitFor, settle, clicks)
-    local cap = capturePage(url, waitFor, settle, clicks)
-    if cap and type(cap.html) == "string" and cap.html ~= "" then
-        return cap.html
-    end
-    return nil
 end
 
 local function isPlaceholder(src)
@@ -182,43 +120,6 @@ end
 
 -- ── Catalog ──
 
-local ADULT_SLUG = { "adult", "hentai", "ecchi", "smut", "18+" }
-local function adultSlug(slug)
-    local l = string.lower(slug or "")
-    for _, w in ipairs(ADULT_SLUG) do
-        if string.find(l, w, 1, true) then return true end
-    end
-    return false
-end
-
--- "gds5-a-tiny-fenrir" -> "A Tiny Fenrir" (sitemap/browse slugs carry a
--- short code prefix; strip a <=4-char first token when more follows,
--- unless it is a common title word).
-local KEEP_FIRST = { the=true, my=true, ["for"]=true, ["and"]=true,
-    with=true, from=true, into=true, that=true, this=true, your=true }
-local function slugTitle(slug)
-    if type(slug) ~= "string" or slug == "" then return "" end
-    local words = {}
-    for w in string.gmatch(slug, "[^%-]+") do table.insert(words, w) end
-    if #words >= 3 and #words[1] <= 4 and not KEEP_FIRST[string.lower(words[1])] then
-        table.remove(words, 1)
-    end
-    for i, w in ipairs(words) do
-        if #w > 1 then
-            words[i] = string.upper(string.sub(w, 1, 1)) .. string.sub(w, 2)
-        else
-            words[i] = string.upper(w)
-        end
-    end
-    return table.concat(words, " ")
-end
-
-local function isBookHref(href)
-    if type(href) ~= "string" then return false end
-    return string.match(href, "/manga/[^/?#]+/?$") ~= nil
-        or string.match(href, "/manga/[^/?#]+/?[?#]") ~= nil
-end
-
 local function parseCards(resultsHtml)
     local items, seen = {}, {}
     if type(resultsHtml) ~= "string" or resultsHtml == "" then return items end
@@ -242,140 +143,25 @@ local function parseCards(resultsHtml)
             end
         end
     end
-    do
-        -- Generic anchors always merged (new browse DOM: one big anchor
-        -- with rating+title+synopsis; headings/alt/slug give the title).
-        for _, a in ipairs(html_select(resultsHtml, "a[href*='/manga/']")) do
-            local url = isBookHref(a.href) and bookUrlOf(a.href) or nil
-            local slug = url and string.match(url, "/manga/([^/]+)/") or nil
-            if url and not seen[url] and not adultSlug(slug) then
-                local img = html_select_first(a.html, "img")
-                local title = string_clean(a:attr("title") or "")
-                if title == "" then
-                    local h = html_select_first(a.html, "h3")
-                        or html_select_first(a.html, "h2")
-                        or html_select_first(a.html, "h4")
-                    if h then title = string_clean(h.text or "") end
-                end
-                if title == "" and img then
-                    title = string_clean(img:attr("alt") or "")
-                end
-                if title == "" and img then title = slugTitle(slug) end
-                if title == "" then
-                    local t = string_clean(a.text or "")
-                    -- strip leading rating "0.0 " / "4.8 "
-                    t = string.gsub(t, "^%d+%.%d+%s+", "")
-                    if #t >= 2 and #t <= 80 then title = t end
-                end
-                if title == "" then title = slugTitle(slug) end
-                if title ~= "" then
-                    seen[url] = true
-                    local item = { title = title, url = url }
-                    local cover = coverSrc(img)
-                    if cover ~= "" then item.cover = cover end
-                    table.insert(items, item)
-                end
-            end
-        end
-    end
     return items
 end
 
--- Rendered browse page (1.0.3 catalog/search path): same .comic-card DOM the data endpoint's
--- results_html carries. Whether the HTML page honours ?page= is unverified,
--- so captured pages are deduped against earlier captured pages of the same
--- listing (reset on page 1): if pagination is ignored, the repeat page
--- comes back all-duplicates and scrolling stops instead of looping.
-local _captureSeen = {}
-
-local function capturedCards(url, page, seenKey)
-    local html = captureHtml(url, "img", 6000)
-    local items, hasNext = {}, false
-    if html then
-        items = parseCards(html)
-        hasNext = #items > 0
-            and string.find(html, "page=" .. (page + 1), 1, true) ~= nil
-    end
-    if page <= 1 then _captureSeen[seenKey] = {} end
-    local seen = _captureSeen[seenKey] or {}
-    _captureSeen[seenKey] = seen
-    local out = {}
-    for _, item in ipairs(items) do
-        if not seen[item.url] then
-            seen[item.url] = true
-            table.insert(out, item)
-        end
-    end
-    log_info("mgeko: browse capture htmlLen=" .. tostring(html and #html or 0)
-        .. " items=" .. tostring(#out) .. " url=" .. tostring(url))
-    return out, hasNext and #out > 0
-end
-
--- Sitemap fallback: /sitemap_2.xml lists recent /manga/ URLs (verified
--- live). Captured via WebView (no http_get, so no host Network throw),
--- parsed by raw URL scan so XML-viewer DOM transforms do not matter.
-local _sitemapItems = nil
-local function sitemapItems()
-    if _sitemapItems then return _sitemapItems end
-    local html = captureHtml(baseUrl .. "/sitemap_2.xml", nil, 4000)
-    local items, seen = {}, {}
-    if html then
-        for slug in string.gmatch(html, "/manga/([%w%-]+)/") do
-            local url = baseUrl .. "/manga/" .. slug .. "/"
-            if not seen[url] and not adultSlug(slug) then
-                seen[url] = true
-                local title = slugTitle(slug)
-                if title ~= "" then
-                    table.insert(items, { title = title, url = url })
-                end
-            end
-        end
-    end
-    log_info("mgeko: sitemap capture htmlLen=" .. tostring(html and #html or 0)
-        .. " items=" .. tostring(#items))
-    if #items > 0 then _sitemapItems = items end
-    return items
-end
-
-local PAGE_SIZE = 24
-local function sitemapPage(page, query)
-    local all = sitemapItems()
-    local filtered = {}
-    if query and query ~= "" then
-        local tokens = {}
-        for t in string.gmatch(string.lower(query), "[%w]+") do
-            table.insert(tokens, t)
-        end
-        for _, item in ipairs(all) do
-            local hay = string.lower(item.title .. " " .. item.url)
-            local ok = #tokens > 0
-            for _, t in ipairs(tokens) do
-                if not string.find(hay, t, 1, true) then ok = false break end
-            end
-            if ok then table.insert(filtered, item) end
-        end
-    else
-        filtered = all
-    end
-    local out = {}
-    local first = (page - 1) * PAGE_SIZE + 1
-    for i = first, math.min(first + PAGE_SIZE - 1, #filtered) do
-        table.insert(out, filtered[i])
-    end
-    return out, first + PAGE_SIZE - 1 < #filtered
+-- 1.0.0 catalog/search: JSON endpoint, safe_mode=1 always (NSFW hidden).
+local function dataCards(qs, page)
+    local r = safeGet(baseUrl .. "/browse-comics/data/?" .. qs)
+    if not r or not r.success then return {}, false end
+    local ok, data = pcall(json_parse, r.body or "")
+    if not ok or type(data) ~= "table" then return {}, false end
+    local items = parseCards(data.results_html or "")
+    local numPages = tonumber(data.num_pages) or page
+    return items, page < numPages
 end
 
 function getCatalogList(index)
     local page = (index or 0) + 1
-    -- WebView-first on the browse page itself (1.0.3).
-    local qs = "page=" .. page .. "&sort=latest&safe_mode=1"
-    local capItems, capHasNext = capturedCards(baseUrl
-        .. "/browse-comics/?" .. qs, page, "catalog")
-    if #capItems == 0 then
-        local items, hasNext = sitemapPage(page, nil)
-        return { items = items, hasNext = hasNext }
-    end
-    return { items = capItems, hasNext = capHasNext }
+    local items, hasNext = dataCards(
+        "page=" .. page .. "&sort=latest&safe_mode=1", page)
+    return { items = items, hasNext = hasNext }
 end
 
 function getCatalogSearch(index, query)
@@ -384,22 +170,42 @@ function getCatalogSearch(index, query)
     end
     local q = string_trim(query)
     local page = (index or 0) + 1
-    -- WebView-first: the browse page honours ?q= server-side (1.0.3).
-    local qs = "q=" .. url_encode(q)
-        .. "&page=" .. page .. "&sort=latest&safe_mode=1"
-    local capItems, capHasNext = capturedCards(baseUrl
-        .. "/browse-comics/?" .. qs, page, "search:" .. q)
-    if #capItems == 0 then
-        local items, hasNext = sitemapPage(page, q)
-        return { items = items, hasNext = hasNext }
+    local items, hasNext = dataCards("q=" .. url_encode(q)
+        .. "&page=" .. page .. "&sort=latest&safe_mode=1", page)
+    if #items == 0 and page == 1 then
+        -- 1.0.0 search fallback: /search/ page .novel-item cards.
+        local r = safeGet(baseUrl .. "/search/?search=" .. url_encode(q)
+            .. "&results=")
+        if r and r.success then
+            local seen = {}
+            for _, el in ipairs(html_select(r.body or "", ".novel-item")) do
+                local a = html_select_first(el.html, "a[href*='/manga/']")
+                local url = a and bookUrlOf(a.href) or nil
+                if url and not seen[url] then
+                    local img = html_select_first(el.html, "img")
+                    local title = string_clean(a:attr("title") or "")
+                    if title == "" then title = string_clean(a.text or "") end
+                    if title == "" and img then
+                        title = string_clean(img:attr("alt") or "")
+                    end
+                    if title ~= "" then
+                        seen[url] = true
+                        local item = { title = title, url = url }
+                        local cover = coverSrc(img)
+                        if cover ~= "" then item.cover = cover end
+                        table.insert(items, item)
+                    end
+                end
+            end
+        end
     end
-    return { items = capItems, hasNext = capHasNext }
+    return { items = items, hasNext = hasNext }
 end
 
 -- ── Book metadata ──
 
 -- Session-cached detail page: the parallel getBook* calls share one
--- fetch/capture. HTTP first, one WebView capture if HTTP yields nothing.
+-- fetch. HTTP only (1.0.0).
 local _detailCache = {}
 
 local function detailBody(bookUrl)
@@ -413,9 +219,6 @@ local function detailBody(bookUrl)
         body = nil
     elseif type(body) ~= "string" or body == "" then
         body = nil
-    end
-    if not body then
-        body = captureHtml(url, ".novel-header", 2500)
     end
     _detailCache[url] = body or false
     return body
@@ -471,9 +274,8 @@ function getBookCoverImageUrl(bookUrl)
     return og and og ~= "" and absUrl(og) or nil
 end
 
--- Simple author read (pre-1.0.4): .author a title/text, skipping the
--- "Updating"/"Unknown" placeholders the site shows when it does not
--- know the author. Many titles genuinely have no author row.
+-- Simple author read (1.0.0): .author a title/text, skipping the
+-- "Updating" placeholder. Many titles genuinely have no author row.
 function getBookAuthor(bookUrl)
     local body = detailBody(bookUrl)
     if not body then return nil end
@@ -482,7 +284,7 @@ function getBookAuthor(bookUrl)
     local name = string_clean(el:attr("title") or "")
     if name == "" then name = string_clean(el.text or "") end
     local lower = string.lower(name)
-    if name == "" or lower == "updating" or lower == "unknown" then
+    if name == "" or lower == "updating" then
         return nil
     end
     return name
@@ -692,12 +494,10 @@ function getChapterList(bookUrl)
     if r and r.success then
         local chapters = parseChapters(r.body or "")
         if #chapters > 0 then return chapters end
-        log_error("mgeko: all-chapters parsed empty, trying capture " .. url)
+        log_error("mgeko: all-chapters parsed empty " .. url)
     else
         log_error("mgeko: all-chapters failed code=" .. tostring(r and r.code) .. " " .. url)
     end
-    local html = captureHtml(url, "ul.chapter-list li", 3500)
-    if html then return parseChapters(html) end
     return {}
 end
 
@@ -716,39 +516,6 @@ local function extractPages(body)
     return pages
 end
 
--- Rendered reader fallback: parse #chapter-reader from the captured DOM,
--- else the image requests the reader itself made (DOM read can time out
--- while requests still carry every page).
-local function pagesFromWebView(url)
-    local cap = capturePage(url, "#chapter-reader img", 6000)
-    if not cap then return {} end
-    if type(cap.html) == "string" and cap.html ~= "" then
-        local pages = extractPages(cap.html)
-        if #pages > 0 then return pages end
-    end
-    local pages, seen = {}, {}
-    if type(cap.requests) == "table" then
-        for _, req in ipairs(cap.requests) do
-            local u = type(req) == "table" and req.url or req
-            if type(u) == "string" then
-                local lower = string.lower(u)
-                local isImage = string.find(lower, "%.webp")
-                    or string.find(lower, "%.jpg")
-                    or string.find(lower, "%.jpeg")
-                    or string.find(lower, "%.png")
-                if isImage and not seen[u]
-                    and not string.find(lower, "credits-mgeko.png", 1, true)
-                    and not string.find(lower, "logo", 1, true)
-                    and not string.find(lower, "avatar", 1, true) then
-                    seen[u] = true
-                    table.insert(pages, absUrl(u))
-                end
-            end
-        end
-    end
-    return pages
-end
-
 function getPageList(html, url)
     local body = html
     if not body or body == "" then
@@ -756,9 +523,6 @@ function getPageList(html, url)
         if r and r.success then body = r.body end
     end
     local pages = body and extractPages(body) or {}
-    if #pages == 0 and url and url ~= "" then
-        pages = pagesFromWebView(url)
-    end
     if #pages == 0 then
         log_error("mgeko: no page images found for " .. tostring(url))
     end
