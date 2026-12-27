@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -28,6 +28,17 @@ content_type = "manga"
 --
 -- safe_mode=1 is sent on every catalog/search request so NSFW titles stay
 -- hidden; adult genre labels are also filtered out of the detail metadata.
+--
+-- 1.0.2: the site 403s the app's HTTP client on-device and the engine
+-- THROWS a Network error on that 403 instead of returning r.success=false,
+-- so every unprotected http_get aborted the call and no fallback ever ran.
+-- All requests now go through pcall (safeGet / pcall'd fetch lib), and
+-- catalog, search, detail, chapter list and pages each fall back to ONE
+-- webview_capture of the rendered page (the WebView passes where the raw
+-- client is blocked), parsed with the same selectors as the HTTP path.
+-- Capture budget: at most one capture per operation; captured detail pages
+-- are session-cached (incl. a short failure cooldown) so the parallel
+-- getBook* calls cannot each burn a capture.
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -60,6 +71,48 @@ local BROWSER_CONFIG = { headers = {
 
 local function fetchPage(url)
     return LIB("fetch").page(url, BROWSER_CONFIG)
+end
+
+-- pcall'd GET: on a 403 the engine throws instead of returning
+-- r.success=false. Returns the response table, or nil (+ error) on a throw.
+local function safeGet(url)
+    local ok, r = pcall(http_get, url, BROWSER_CONFIG)
+    if not ok then
+        log_error("mgeko: GET threw for " .. tostring(url) .. ": " .. tostring(r))
+        return nil, r
+    end
+    return r
+end
+
+-- One rendered-DOM capture; returns the capture table or nil. waitFor
+-- selectors must avoid "/" and "^" (host selector validation rejects them).
+local function capturePage(url, waitFor, settle)
+    if type(webview_capture) ~= "function" then return nil end
+    local ok, cap = pcall(webview_capture, url, {
+        waitFor = waitFor,
+        settle  = settle or 3500,
+        capture = true,
+        probe   = true,
+        timeout = 60000,
+    })
+    if not ok then
+        log_error("mgeko: webview_capture threw for " .. tostring(url)
+            .. ": " .. tostring(cap))
+        return nil
+    end
+    if type(cap) ~= "table" then
+        log_error("mgeko: webview_capture returned nothing for " .. tostring(url))
+        return nil
+    end
+    return cap
+end
+
+local function captureHtml(url, waitFor, settle)
+    local cap = capturePage(url, waitFor, settle)
+    if cap and type(cap.html) == "string" and cap.html ~= "" then
+        return cap.html
+    end
+    return nil
 end
 
 local function isPlaceholder(src)
@@ -132,17 +185,19 @@ local function parseCards(resultsHtml)
     return items
 end
 
--- Browse endpoint (catalog + search). Returns items, hasNext.
+-- Browse endpoint (catalog + search). Returns items, hasNext, ok where ok
+-- is false when the request/parse failed (vs. a legitimately empty page),
+-- so callers know whether the WebView fallback is worth a capture.
 local function browse(url)
-    local r = http_get(url, BROWSER_CONFIG)
+    local r = safeGet(url)
     if not r or not r.success then
         log_error("mgeko: browse request failed code=" .. tostring(r and r.code) .. " " .. url)
-        return {}, false
+        return {}, false, false
     end
     local ok, data = pcall(json_parse, r.body or "")
     if not ok or type(data) ~= "table" then
         log_error("mgeko: json_parse failed for " .. url)
-        return {}, false
+        return {}, false, false
     end
     local items = parseCards(data.results_html)
     local page, numPages = tonumber(data.page), tonumber(data.num_pages)
@@ -152,25 +207,56 @@ local function browse(url)
     else
         hasNext = #items > 0
     end
-    return items, hasNext and #items > 0
+    return items, hasNext and #items > 0, true
+end
+
+-- Rendered browse page fallback: same .comic-card DOM the data endpoint's
+-- results_html carries. Whether the HTML page honours ?page= is unverified,
+-- so captured pages are deduped against earlier captured pages of the same
+-- listing (reset on page 1): if pagination is ignored, the repeat page
+-- comes back all-duplicates and scrolling stops instead of looping.
+local _captureSeen = {}
+local function capturedCards(url, page, seenKey)
+    local html = captureHtml(url, ".comic-card", 3500)
+    if not html then return {}, false end
+    if page <= 1 then _captureSeen[seenKey] = {} end
+    local seen = _captureSeen[seenKey] or {}
+    _captureSeen[seenKey] = seen
+    local items = {}
+    for _, item in ipairs(parseCards(html)) do
+        if not seen[item.url] then
+            seen[item.url] = true
+            table.insert(items, item)
+        end
+    end
+    return items, #items > 0
 end
 
 function getCatalogList(index)
     local page = (index or 0) + 1
-    local items, hasNext = browse(baseUrl
+    local items, hasNext, ok = browse(baseUrl
         .. "/browse-comics/data/?page=" .. page .. "&sort=latest&safe_mode=1")
+    if not ok or (page == 1 and #items == 0) then
+        local capItems, capHasNext = capturedCards(baseUrl
+            .. "/browse-comics/?page=" .. page .. "&sort=latest&safe_mode=1",
+            page, "catalog")
+        if #capItems > 0 then
+            return { items = capItems, hasNext = capHasNext }
+        end
+    end
     return { items = items, hasNext = hasNext }
 end
 
 -- Fallback search page, only used when the browse search returns nothing.
+-- Returns the result table plus ok=false when the request itself failed.
 local function searchFallback(index, query)
     local page = (index or 0) + 1
     local url = baseUrl .. "/search/?search=" .. url_encode(query)
         .. "&results=" .. page
-    local r = http_get(url, BROWSER_CONFIG)
+    local r = safeGet(url)
     if not r or not r.success then
         log_error("mgeko: search request failed code=" .. tostring(r and r.code) .. " " .. url)
-        return { items = {}, hasNext = false }
+        return { items = {}, hasNext = false }, false
     end
     local items, seen = {}, {}
     for _, row in ipairs(html_select(r.body, ".novel-item")) do
@@ -195,27 +281,71 @@ local function searchFallback(index, query)
             end
         end
     end
-    return { items = items, hasNext = #items > 0 }
+    return { items = items, hasNext = #items > 0 }, true
 end
 
 function getCatalogSearch(index, query)
     if type(query) ~= "string" or string_trim(query) == "" then
         return { items = {}, hasNext = false }
     end
+    local q = string_trim(query)
     local page = (index or 0) + 1
-    local items, hasNext = browse(baseUrl
-        .. "/browse-comics/data/?q=" .. url_encode(string_trim(query))
+    local items, hasNext, ok = browse(baseUrl
+        .. "/browse-comics/data/?q=" .. url_encode(q)
         .. "&page=" .. page .. "&sort=latest&safe_mode=1")
-    if #items == 0 then
-        return searchFallback(index, string_trim(query))
+    if #items > 0 then
+        return { items = items, hasNext = hasNext }
     end
-    return { items = items, hasNext = hasNext }
+    local fallback, fallbackOk = searchFallback(index, q)
+    if #fallback.items > 0 then return fallback end
+    -- Both HTTP paths failed (403 throw / error): one capture of the
+    -- rendered browse page. Skipped when HTTP answered fine with no
+    -- results, so a genuine no-match search burns no capture.
+    if not ok or not fallbackOk then
+        local capItems, capHasNext = capturedCards(baseUrl
+            .. "/browse-comics/?q=" .. url_encode(q)
+            .. "&page=" .. page .. "&sort=latest&safe_mode=1",
+            page, "search:" .. q)
+        if #capItems > 0 then
+            return { items = capItems, hasNext = capHasNext }
+        end
+    end
+    return fallback
 end
 
 -- ── Book metadata ──
 
+-- Captured detail pages, session-cached by URL: getBook* run in parallel
+-- and must share one capture. Failures cool down for a minute so a blocked
+-- page does not burn one capture per getBook* call.
+local _detailCache, _detailFailedAt = {}, {}
+
+local function looksLikeDetail(body)
+    return type(body) == "string" and body ~= ""
+        and (string.find(body, "novel-header", 1, true) ~= nil
+            or string.find(body, "og:title", 1, true) ~= nil)
+end
+
 local function detailBody(bookUrl)
-    return fetchPage(normalizeBookUrl(bookUrl))
+    local url = normalizeBookUrl(bookUrl)
+    if _detailCache[url] then return _detailCache[url] end
+    -- The fetch lib's own http_get is unprotected, so pcall around it:
+    -- a 403 throw must land here, not abort the getBook* call.
+    local ok, body = pcall(fetchPage, url)
+    if ok and looksLikeDetail(body) then return body end
+    if not ok then
+        log_error("mgeko: detail fetch threw for " .. tostring(url)
+            .. ": " .. tostring(body))
+    end
+    local failedAt = _detailFailedAt[url]
+    if failedAt and os.time() - failedAt < 60 then return nil end
+    local html = captureHtml(url, ".novel-header", 2500)
+    if looksLikeDetail(html) then
+        _detailCache[url] = html
+        return html
+    end
+    _detailFailedAt[url] = os.time()
+    return nil
 end
 
 -- Detail fields live in .novel-header; fall back to the whole page in case
@@ -427,19 +557,9 @@ local function parseDatetime(s)
     return epochMs
 end
 
-function getChapterList(bookUrl)
-    local base = normalizeBookUrl(bookUrl)
-    if not base then return {} end
-    local url = base .. "all-chapters/"
-    -- Direct request, not the cached detail page: the list must be fresh.
-    local r = http_get(url, BROWSER_CONFIG)
-    if not r or not r.success then
-        log_error("mgeko: all-chapters failed code=" .. tostring(r and r.code) .. " " .. url)
-        return {}
-    end
-
+local function parseChapters(body)
     local chapters, seen = {}, {}
-    for _, li in ipairs(html_select(r.body, "ul.chapter-list > li")) do
+    for _, li in ipairs(html_select(body, "ul.chapter-list > li")) do
         local a = html_select_first(li.html, "a")
         local href = a and absUrl(a.href) or ""
         if href ~= "" and not seen[href] then
@@ -492,6 +612,24 @@ function getChapterList(bookUrl)
     return chapters
 end
 
+function getChapterList(bookUrl)
+    local base = normalizeBookUrl(bookUrl)
+    if not base then return {} end
+    local url = base .. "all-chapters/"
+    -- Direct request, not the cached detail page: the list must be fresh.
+    local r = safeGet(url)
+    if r and r.success then
+        local chapters = parseChapters(r.body or "")
+        if #chapters > 0 then return chapters end
+        log_error("mgeko: all-chapters parsed empty, trying capture " .. url)
+    else
+        log_error("mgeko: all-chapters failed code=" .. tostring(r and r.code) .. " " .. url)
+    end
+    local html = captureHtml(url, "ul.chapter-list li", 3500)
+    if html then return parseChapters(html) end
+    return {}
+end
+
 -- ── Chapter pages ──
 
 local function extractPages(body)
@@ -507,14 +645,49 @@ local function extractPages(body)
     return pages
 end
 
+-- Rendered reader fallback: parse #chapter-reader from the captured DOM,
+-- else the image requests the reader itself made (DOM read can time out
+-- while requests still carry every page).
+local function pagesFromWebView(url)
+    local cap = capturePage(url, "#chapter-reader img", 6000)
+    if not cap then return {} end
+    if type(cap.html) == "string" and cap.html ~= "" then
+        local pages = extractPages(cap.html)
+        if #pages > 0 then return pages end
+    end
+    local pages, seen = {}, {}
+    if type(cap.requests) == "table" then
+        for _, req in ipairs(cap.requests) do
+            local u = type(req) == "table" and req.url or req
+            if type(u) == "string" then
+                local lower = string.lower(u)
+                local isImage = string.find(lower, "%.webp")
+                    or string.find(lower, "%.jpg")
+                    or string.find(lower, "%.jpeg")
+                    or string.find(lower, "%.png")
+                if isImage and not seen[u]
+                    and not string.find(lower, "credits-mgeko.png", 1, true)
+                    and not string.find(lower, "logo", 1, true)
+                    and not string.find(lower, "avatar", 1, true) then
+                    seen[u] = true
+                    table.insert(pages, absUrl(u))
+                end
+            end
+        end
+    end
+    return pages
+end
+
 function getPageList(html, url)
     local body = html
     if not body or body == "" then
-        local r = http_get(url, BROWSER_CONFIG)
-        if not r or not r.success then return {} end
-        body = r.body
+        local r = safeGet(url)
+        if r and r.success then body = r.body end
     end
-    local pages = extractPages(body)
+    local pages = body and extractPages(body) or {}
+    if #pages == 0 and url and url ~= "" then
+        pages = pagesFromWebView(url)
+    end
     if #pages == 0 then
         log_error("mgeko: no page images found for " .. tostring(url))
     end
