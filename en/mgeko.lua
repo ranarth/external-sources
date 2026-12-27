@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.0"
+version  = "1.0.1"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -48,8 +48,18 @@ end
 
 -- Session-cached detail page (the engine calls getBook* in parallel).
 -- Catalog/search/chapter requests stay direct http_get so they are fresh.
+-- Site returns 403 to non-browser User-Agents (verified live); send
+-- browser headers on every request.
+local BROWSER_CONFIG = { headers = {
+    ["User-Agent"] = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36",
+    ["Accept"] = "application/json,text/html,application/xhtml+xml,*/*;q=0.8",
+    ["Accept-Language"] = "en-US,en;q=0.9",
+    ["Referer"] = baseUrl .. "/browse-comics/",
+    ["X-Requested-With"] = "XMLHttpRequest",
+} }
+
 local function fetchPage(url)
-    return LIB("fetch").page(url)
+    return LIB("fetch").page(url, BROWSER_CONFIG)
 end
 
 local function isPlaceholder(src)
@@ -124,7 +134,7 @@ end
 
 -- Browse endpoint (catalog + search). Returns items, hasNext.
 local function browse(url)
-    local r = http_get(url)
+    local r = http_get(url, BROWSER_CONFIG)
     if not r or not r.success then
         log_error("mgeko: browse request failed code=" .. tostring(r and r.code) .. " " .. url)
         return {}, false
@@ -157,7 +167,7 @@ local function searchFallback(index, query)
     local page = (index or 0) + 1
     local url = baseUrl .. "/search/?search=" .. url_encode(query)
         .. "&results=" .. page
-    local r = http_get(url)
+    local r = http_get(url, BROWSER_CONFIG)
     if not r or not r.success then
         log_error("mgeko: search request failed code=" .. tostring(r and r.code) .. " " .. url)
         return { items = {}, hasNext = false }
@@ -422,7 +432,7 @@ function getChapterList(bookUrl)
     if not base then return {} end
     local url = base .. "all-chapters/"
     -- Direct request, not the cached detail page: the list must be fresh.
-    local r = http_get(url)
+    local r = http_get(url, BROWSER_CONFIG)
     if not r or not r.success then
         log_error("mgeko: all-chapters failed code=" .. tostring(r and r.code) .. " " .. url)
         return {}
@@ -500,7 +510,7 @@ end
 function getPageList(html, url)
     local body = html
     if not body or body == "" then
-        local r = http_get(url)
+        local r = http_get(url, BROWSER_CONFIG)
         if not r or not r.success then return {} end
         body = r.body
     end
