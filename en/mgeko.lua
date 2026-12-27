@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.10"
+version  = "1.0.11"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -51,6 +51,15 @@ content_type = "manga"
 -- Network throw that pcall cannot catch, aborting the whole catalog
 -- call. One WebView capture of /browse-comics/ with a longer settle
 -- and waitFor=.comic-card; empty capture returns empty, no HTTP fallback.
+--
+-- 1.0.11: browse capture still came back empty on-device (floating ads /
+-- changed card DOM: live browse anchors now carry rating+title+synopsis
+-- in one link, so the old <=120-char anchor-title fallback rejected
+-- every card). Generic /manga/ anchors are now always merged in, title
+-- from heading/title/alt or humanised slug. If browse capture yields
+-- nothing, fall back to capturing /sitemap_2.xml (verified live, recent
+-- /manga/ URLs with lastmod) and paginate/filter it locally. Still no
+-- /data/ http_get anywhere in catalog/search.
 --
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -173,6 +182,43 @@ end
 
 -- ── Catalog ──
 
+local ADULT_SLUG = { "adult", "hentai", "ecchi", "smut", "18+" }
+local function adultSlug(slug)
+    local l = string.lower(slug or "")
+    for _, w in ipairs(ADULT_SLUG) do
+        if string.find(l, w, 1, true) then return true end
+    end
+    return false
+end
+
+-- "gds5-a-tiny-fenrir" -> "A Tiny Fenrir" (sitemap/browse slugs carry a
+-- short code prefix; strip a <=4-char first token when more follows,
+-- unless it is a common title word).
+local KEEP_FIRST = { the=true, my=true, ["for"]=true, ["and"]=true,
+    with=true, from=true, into=true, that=true, this=true, your=true }
+local function slugTitle(slug)
+    if type(slug) ~= "string" or slug == "" then return "" end
+    local words = {}
+    for w in string.gmatch(slug, "[^%-]+") do table.insert(words, w) end
+    if #words >= 3 and #words[1] <= 4 and not KEEP_FIRST[string.lower(words[1])] then
+        table.remove(words, 1)
+    end
+    for i, w in ipairs(words) do
+        if #w > 1 then
+            words[i] = string.upper(string.sub(w, 1, 1)) .. string.sub(w, 2)
+        else
+            words[i] = string.upper(w)
+        end
+    end
+    return table.concat(words, " ")
+end
+
+local function isBookHref(href)
+    if type(href) ~= "string" then return false end
+    return string.match(href, "/manga/[^/?#]+/?$") ~= nil
+        or string.match(href, "/manga/[^/?#]+/?[?#]") ~= nil
+end
+
 local function parseCards(resultsHtml)
     local items, seen = {}, {}
     if type(resultsHtml) ~= "string" or resultsHtml == "" then return items end
@@ -196,20 +242,32 @@ local function parseCards(resultsHtml)
             end
         end
     end
-    if #items == 0 then
-        -- WebView DOM variant: bare /manga/ anchors with a cover/title.
+    do
+        -- Generic anchors always merged (new browse DOM: one big anchor
+        -- with rating+title+synopsis; headings/alt/slug give the title).
         for _, a in ipairs(html_select(resultsHtml, "a[href*='/manga/']")) do
-            local url = bookUrlOf(a.href)
-            if url and not seen[url] then
+            local url = isBookHref(a.href) and bookUrlOf(a.href) or nil
+            local slug = url and string.match(url, "/manga/([^/]+)/") or nil
+            if url and not seen[url] and not adultSlug(slug) then
                 local img = html_select_first(a.html, "img")
                 local title = string_clean(a:attr("title") or "")
+                if title == "" then
+                    local h = html_select_first(a.html, "h3")
+                        or html_select_first(a.html, "h2")
+                        or html_select_first(a.html, "h4")
+                    if h then title = string_clean(h.text or "") end
+                end
                 if title == "" and img then
                     title = string_clean(img:attr("alt") or "")
                 end
+                if title == "" and img then title = slugTitle(slug) end
                 if title == "" then
                     local t = string_clean(a.text or "")
-                    if #t >= 2 and #t <= 120 then title = t end
+                    -- strip leading rating "0.0 " / "4.8 "
+                    t = string.gsub(t, "^%d+%.%d+%s+", "")
+                    if #t >= 2 and #t <= 80 then title = t end
                 end
+                if title == "" then title = slugTitle(slug) end
                 if title ~= "" then
                     seen[url] = true
                     local item = { title = title, url = url }
@@ -231,7 +289,7 @@ end
 local _captureSeen = {}
 
 local function capturedCards(url, page, seenKey)
-    local html = captureHtml(url, ".comic-card", 8000)
+    local html = captureHtml(url, "img", 6000)
     local items, hasNext = {}, false
     if html then
         items = parseCards(html)
@@ -248,7 +306,63 @@ local function capturedCards(url, page, seenKey)
             table.insert(out, item)
         end
     end
+    log_info("mgeko: browse capture htmlLen=" .. tostring(html and #html or 0)
+        .. " items=" .. tostring(#out) .. " url=" .. tostring(url))
     return out, hasNext and #out > 0
+end
+
+-- Sitemap fallback: /sitemap_2.xml lists recent /manga/ URLs (verified
+-- live). Captured via WebView (no http_get, so no host Network throw),
+-- parsed by raw URL scan so XML-viewer DOM transforms do not matter.
+local _sitemapItems = nil
+local function sitemapItems()
+    if _sitemapItems then return _sitemapItems end
+    local html = captureHtml(baseUrl .. "/sitemap_2.xml", nil, 4000)
+    local items, seen = {}, {}
+    if html then
+        for slug in string.gmatch(html, "/manga/([%w%-]+)/") do
+            local url = baseUrl .. "/manga/" .. slug .. "/"
+            if not seen[url] and not adultSlug(slug) then
+                seen[url] = true
+                local title = slugTitle(slug)
+                if title ~= "" then
+                    table.insert(items, { title = title, url = url })
+                end
+            end
+        end
+    end
+    log_info("mgeko: sitemap capture htmlLen=" .. tostring(html and #html or 0)
+        .. " items=" .. tostring(#items))
+    if #items > 0 then _sitemapItems = items end
+    return items
+end
+
+local PAGE_SIZE = 24
+local function sitemapPage(page, query)
+    local all = sitemapItems()
+    local filtered = {}
+    if query and query ~= "" then
+        local tokens = {}
+        for t in string.gmatch(string.lower(query), "[%w]+") do
+            table.insert(tokens, t)
+        end
+        for _, item in ipairs(all) do
+            local hay = string.lower(item.title .. " " .. item.url)
+            local ok = #tokens > 0
+            for _, t in ipairs(tokens) do
+                if not string.find(hay, t, 1, true) then ok = false break end
+            end
+            if ok then table.insert(filtered, item) end
+        end
+    else
+        filtered = all
+    end
+    local out = {}
+    local first = (page - 1) * PAGE_SIZE + 1
+    for i = first, math.min(first + PAGE_SIZE - 1, #filtered) do
+        table.insert(out, filtered[i])
+    end
+    return out, first + PAGE_SIZE - 1 < #filtered
 end
 
 function getCatalogList(index)
@@ -257,6 +371,10 @@ function getCatalogList(index)
     local qs = "page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
         .. "/browse-comics/?" .. qs, page, "catalog")
+    if #capItems == 0 then
+        local items, hasNext = sitemapPage(page, nil)
+        return { items = items, hasNext = hasNext }
+    end
     return { items = capItems, hasNext = capHasNext }
 end
 
@@ -271,6 +389,10 @@ function getCatalogSearch(index, query)
         .. "&page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
         .. "/browse-comics/?" .. qs, page, "search:" .. q)
+    if #capItems == 0 then
+        local items, hasNext = sitemapPage(page, q)
+        return { items = items, hasNext = hasNext }
+    end
     return { items = capItems, hasNext = capHasNext }
 end
 

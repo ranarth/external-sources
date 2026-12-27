@@ -208,7 +208,7 @@ sources:
     requires: ["urls", "fetch", "catalog", "meta"]
   - id: "mgeko"
     name: "MGEKO"
-    version: "1.0.10"
+    version: "1.0.11"
     url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/en/mgeko.lua"
     icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
     language: "en"
