@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.4"
+version  = "1.0.5"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -48,6 +48,14 @@ content_type = "manga"
 -- that 403s on-device. The JSON endpoint + /search/ page remain only as
 -- fallbacks when a capture yields nothing. Card parsing also falls back
 -- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
+--
+-- 1.0.5: 1.0.4 could error the whole book page: an HTTP detail page
+-- without author markup forced a WebView capture on top of a working
+-- page, a failed capture was retried by every getBook* call, and any
+-- throw inside the new author parsing (selector/regex) propagated.
+-- Detail pages are now cached as-is (capture only when HTTP yields no
+-- detail page at all), failures are negative-cached, and the author
+-- getter can never throw.
 --
 -- 1.0.4: author showed on no title on-device, even ones whose detail page
 -- carries a real author (many titles genuinely say "Updating"). The old
@@ -261,7 +269,8 @@ end
 -- comes back all-duplicates and scrolling stops instead of looping.
 local _captureSeen = {}
 local function capturedCards(url, page, seenKey)
-    local html = captureHtml(url, ".comic-card", 3500)
+    local okCap, html = pcall(captureHtml, url, ".comic-card", 3500)
+    if not okCap then html = nil end
     if not html then return {}, false end
     if page <= 1 then _captureSeen[seenKey] = {} end
     local seen = _captureSeen[seenKey] or {}
@@ -385,14 +394,9 @@ local function detailBody(bookUrl)
     local url = normalizeBookUrl(bookUrl)
     local cached = _detailCache[url]
     if cached and os.time() - cached.at < DETAIL_CACHE_TTL then
-        return cached.body
+        return cached.body or nil
     end
-    -- The fetch lib's own http_get is unprotected, so pcall around it:
-    -- a 403 throw must land here, not abort the getBook* call.
     local ok, body = pcall(fetchPage, url)
-    if ok and looksLikeDetail(body) and hasAuthorMarker(body) then
-        return body
-    end
     if not ok then
         log_error("mgeko: detail fetch threw for " .. tostring(url)
             .. ": " .. tostring(body))
@@ -400,23 +404,25 @@ local function detailBody(bookUrl)
     elseif not looksLikeDetail(body) then
         body = nil
     end
-    -- HTTP failed, or it returned a detail page with no author markup at
-    -- all (a variant the raw client gets but the rendered page does not):
-    -- one capture, shared by the whole getBook* sequence via the cache.
+    if body then
+        -- A working detail page is cached as-is, author markup or not:
+        -- forcing a capture here (1.0.4) could error/timeout the whole
+        -- book page for the sake of one optional field.
+        _detailCache[url] = { body = body, at = os.time() }
+        return body
+    end
     local failedAt = _detailFailedAt[url]
-    if failedAt and os.time() - failedAt < 60 then return body end
+    if failedAt and os.time() - failedAt < 60 then return nil end
     local html = captureHtml(url, ".novel-header", 2500)
     if looksLikeDetail(html) then
         _detailCache[url] = { body = html, at = os.time() }
         return html
     end
+    -- Negative-cache so the remaining getBook* calls in this sequence do
+    -- not each repeat the fetch + capture.
     _detailFailedAt[url] = os.time()
-    if body then
-        -- Keep the HTTP page (title/cover/genres still parse) and cache it
-        -- so the remaining getters do not each retry the capture.
-        _detailCache[url] = { body = body, at = os.time() }
-    end
-    return body
+    _detailCache[url] = { body = false, at = os.time() }
+    return nil
 end
 
 -- Detail fields live in .novel-header; fall back to the whole page in case
@@ -544,8 +550,8 @@ local function jsonLdAuthors(body)
             names[#names + 1] = name
         end
     end
-    for _, script in ipairs(html_select(body,
-        "script[type='application/ld+json']")) do
+    for _, script in ipairs(html_select(body, "script")) do
+        if script:attr("type") == "application/ld+json" then
         local ok, data = pcall(json_parse, script.html or script.text or "")
         if ok and type(data) == "table" then
             add(data.author)
@@ -554,6 +560,7 @@ local function jsonLdAuthors(body)
                     if type(item) == "table" then add(item.author) end
                 end
             end
+        end
         end
     end
     return names
@@ -578,7 +585,7 @@ local function rawMarkupAuthors(body)
     return slugName and { slugName } or {}
 end
 
-function getBookAuthor(bookUrl)
+local function bookAuthorImpl(bookUrl)
     local body = detailBody(bookUrl)
     if not body then return nil end
     -- Header scope first, then the whole body: the old code stopped at
@@ -609,6 +616,16 @@ function getBookAuthor(bookUrl)
         .. " bodyLen=" .. #body
         .. " authorMarker=" .. tostring(hasAuthorMarker(body)))
     return nil
+end
+
+function getBookAuthor(bookUrl)
+    local ok, author = pcall(bookAuthorImpl, bookUrl)
+    if not ok then
+        log_error("mgeko: author parse threw for " .. tostring(bookUrl)
+            .. ": " .. tostring(author))
+        return nil
+    end
+    return author
 end
 
 function getBookDescription(bookUrl)
