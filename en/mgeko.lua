@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.7"
+version  = "1.0.8"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -66,6 +66,16 @@ content_type = "manga"
 -- without navigating, forcing lazy content past the ad layer. First
 -- capture that parses to cards wins; /data/ endpoint still never called.
 --
+-- 1.0.8: catalog/search primary path is now ONE webview_eval on the
+-- browse page: extract cards from the live DOM, and if ads/a shell left
+-- zero cards, fetch the same-origin /browse-comics/data/ JSON from inside
+-- the page (browser cookies/UA, unlike the app HTTP client that 403s)
+-- and extract from its results_html. Diagnostics (final URL, title,
+-- card/anchor counts, in-page fetch status, ad/challenge markers) are
+-- logged either way. Fallback is a single webview_capture (the 1.0.7
+-- 3-attempt retry could burn the host capture budget and then every
+-- later capture returns nil), also with diagnostics logged.
+--
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
 local _libs
@@ -128,9 +138,24 @@ local function capturePage(url, waitFor, settle, clicks)
         return nil
     end
     if type(cap) ~= "table" then
-        log_error("mgeko: webview_capture returned nothing for " .. tostring(url))
+        log_error("mgeko: webview_capture returned nothing for " .. tostring(url)
+            .. " (capture limit/timeout/blocked?)")
         return nil
     end
+    local html = type(cap.html) == "string" and cap.html or ""
+    local _, cardCount = string.gsub(html, "comic%-card", "")
+    local _, anchorCount = string.gsub(html, "/manga/", "")
+    log_error("mgeko: capture diag url=" .. tostring(url)
+        .. " finalUrl=" .. tostring(cap.finalUrl)
+        .. " htmlLen=" .. #html
+        .. " cardMarkers=" .. cardCount
+        .. " mangaAnchors=" .. anchorCount
+        .. " requests=" .. tostring(type(cap.requests) == "table" and #cap.requests or -1)
+        .. " title=" .. tostring(string.match(html, "<title[^>]*>([^<]*)</title>"))
+        .. " pubadx=" .. tostring(string.find(html, "pubadx", 1, true) ~= nil)
+        .. " challenge=" .. tostring(
+            string.find(string.lower(html), "cloudflare", 1, true) ~= nil
+            or string.find(string.lower(html), "captcha", 1, true) ~= nil))
     return cap
 end
 
@@ -242,48 +267,153 @@ end
 -- listing (reset on page 1): if pagination is ignored, the repeat page
 -- comes back all-duplicates and scrolling stops instead of looping.
 local _captureSeen = {}
-local function capturedCards(url, page, seenKey)
-    -- Ad-robust capture (1.0.7): up to 3 attempts, longer settles,
-    -- attempt 2 scrolls to .footer past the ad layer. Accept the first
-    -- capture that actually parses to cards (an ad overlay page can
-    -- return non-empty HTML with zero cards).
-    local attempts = {
-        { waitFor = ".comic-card", settle = 6000 },
-        { waitFor = ".comic-card", settle = 8000, clicks = { ".footer" } },
-        { waitFor = ".comic-card__title", settle = 12000 },
+
+-- In-page extraction (1.0.8): runs inside the browse page, so it sees the
+-- real DOM even when capture serialization is swallowed by ad overlays,
+-- and its same-origin fetch carries browser cookies/UA where the app
+-- HTTP client gets 403. Returns structured items + diagnostics.
+local EVAL_SCRIPT = [=[
+const diag = { href: location.href, title: document.title,
+  ready: document.readyState, cards: 0, anchors: 0,
+  fetchStatus: -1, fetchCards: 0,
+  pubadx: !!document.querySelector('[class*="pubadx"],[id*="pubadx"]'),
+  challenge: /cloudflare|captcha|just a moment/i.test(document.body ? document.body.innerText.slice(0, 2000) : '') };
+function extract(root) {
+  const items = [], seen = {};
+  root.querySelectorAll('.comic-card').forEach(card => {
+    const a = card.querySelector(".comic-card__title a, a[href*='/manga/']");
+    if (!a) return;
+    const m = (a.getAttribute('href') || '').match(/\/manga\/([^/?#]+)/);
+    if (!m || seen[m[1]]) return;
+    const img = card.querySelector('.comic-card__cover img, img');
+    let title = (a.textContent || '').trim();
+    if (!title && img) title = (img.getAttribute('alt') || '').trim();
+    if (!title) return;
+    seen[m[1]] = 1;
+    let cover = '';
+    if (img) cover = img.getAttribute('data-src') || img.getAttribute('src') || '';
+    if (/data:image|placeholder|loading|blank\./i.test(cover)) cover = '';
+    items.push({ title: title, slug: m[1], cover: cover });
+  });
+  if (!items.length) {
+    root.querySelectorAll("a[href*='/manga/']").forEach(a => {
+      const m = (a.getAttribute('href') || '').match(/\/manga\/([^/?#]+)/);
+      if (!m || seen[m[1]]) return;
+      const img = a.querySelector('img');
+      let title = (a.getAttribute('title') || '').trim();
+      if (!title && img) title = (img.getAttribute('alt') || '').trim();
+      if (!title) { const t = (a.textContent || '').trim();
+        if (t.length >= 2 && t.length <= 120) title = t; }
+      if (!title) return;
+      seen[m[1]] = 1;
+      let cover = img ? (img.getAttribute('data-src') || img.getAttribute('src') || '') : '';
+      if (/data:image|placeholder|loading|blank\./i.test(cover)) cover = '';
+      items.push({ title: title, slug: m[1], cover: cover });
+    });
+  }
+  return items;
+}
+diag.cards = document.querySelectorAll('.comic-card').length;
+diag.anchors = document.querySelectorAll("a[href*='/manga/']").length;
+let items = extract(document);
+let hasNext = !!document.querySelector("a[href*='page=__NEXT__']");
+if (!items.length) {
+  try {
+    const r = await fetch('/browse-comics/data/?__QUERY__', {
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+    });
+    diag.fetchStatus = r.status;
+    if (r.ok) {
+      const data = await r.json();
+      const doc = new DOMParser().parseFromString(data.results_html || '', 'text/html');
+      items = extract(doc);
+      diag.fetchCards = items.length;
+      hasNext = (data.page || __PAGE__) < (data.num_pages || 0);
     }
-    local html
-    for i, att in ipairs(attempts) do
-        local h = captureHtml(url, att.waitFor, att.settle, att.clicks)
-        if h and #parseCards(h) > 0 then
-            html = h
-            break
-        end
-        log_error("mgeko: browse capture attempt " .. i .. " empty " .. url)
-        html = html or h
+  } catch (e) { diag.fetchError = String(e && e.message || e); }
+}
+return { items: items, hasNext: hasNext, diag: diag };
+]=]
+
+local function evalCards(url, page, queryString)
+    if type(webview_eval) ~= "function" then
+        log_error("mgeko: webview_eval unavailable, capture fallback")
+        return nil
     end
-    if not html then return {}, false end
+    local script = string.gsub(EVAL_SCRIPT, "__NEXT__", tostring(page + 1))
+    script = string.gsub(script, "__QUERY__", function() return queryString end)
+    script = string.gsub(script, "__PAGE__", tostring(page))
+    local ok, r = pcall(webview_eval, url, script,
+        { waitFor = ".comic-card", settle = 4000, timeout = 60000 })
+    if not ok or type(r) ~= "table" or not r.success then
+        log_error("mgeko: webview_eval failed url=" .. url
+            .. " err=" .. tostring(ok and r and r.error or r))
+        return nil
+    end
+    local v = type(r.value) == "table" and r.value or {}
+    local d = type(v.diag) == "table" and v.diag or {}
+    log_error("mgeko: eval diag href=" .. tostring(d.href)
+        .. " title=" .. tostring(d.title)
+        .. " ready=" .. tostring(d.ready)
+        .. " cards=" .. tostring(d.cards)
+        .. " anchors=" .. tostring(d.anchors)
+        .. " fetchStatus=" .. tostring(d.fetchStatus)
+        .. " fetchCards=" .. tostring(d.fetchCards)
+        .. " fetchError=" .. tostring(d.fetchError)
+        .. " pubadx=" .. tostring(d.pubadx)
+        .. " challenge=" .. tostring(d.challenge)
+        .. " items=" .. tostring(type(v.items) == "table" and #v.items or -1))
+    local items = {}
+    if type(v.items) == "table" then
+        for _, it in ipairs(v.items) do
+            if type(it) == "table" and it.slug and it.title then
+                local item = { title = string_clean(it.title),
+                    url = baseUrl .. "/manga/" .. it.slug .. "/" }
+                if type(it.cover) == "string" and it.cover ~= "" then
+                    item.cover = absUrl(it.cover)
+                end
+                if item.title ~= "" then table.insert(items, item) end
+            end
+        end
+    end
+    return items, v.hasNext == true
+end
+
+local function capturedCards(url, page, seenKey, queryString)
+    local items, hasNext = evalCards(url, page, queryString)
+    if not items or #items == 0 then
+        -- Single capture fallback (1.0.8): repeated captures can exhaust
+        -- the host budget, after which every capture returns nil.
+        local html = captureHtml(url, ".comic-card", 8000, { ".footer" })
+        if html then
+            items = parseCards(html)
+            hasNext = #items > 0
+                and string.find(html, "page=" .. (page + 1), 1, true) ~= nil
+            log_error("mgeko: capture fallback items=" .. #items .. " " .. url)
+        else
+            items, hasNext = {}, false
+        end
+    end
     if page <= 1 then _captureSeen[seenKey] = {} end
     local seen = _captureSeen[seenKey] or {}
     _captureSeen[seenKey] = seen
-    local items = {}
-    for _, item in ipairs(parseCards(html)) do
+    local out = {}
+    for _, item in ipairs(items) do
         if not seen[item.url] then
             seen[item.url] = true
-            table.insert(items, item)
+            table.insert(out, item)
         end
     end
-    local hasNext = #items > 0
-        and string.find(html, "page=" .. (page + 1), 1, true) ~= nil
-    return items, hasNext
+    return out, hasNext and #out > 0
 end
 
 function getCatalogList(index)
     local page = (index or 0) + 1
     -- WebView-first on the browse page itself (1.0.3).
+    local qs = "page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
-        .. "/browse-comics/?page=" .. page .. "&sort=latest&safe_mode=1",
-        page, "catalog")
+        .. "/browse-comics/?" .. qs, page, "catalog", qs)
     if #capItems == 0 then
         log_error("mgeko: browse capture empty page=" .. page)
     end
@@ -297,10 +427,10 @@ function getCatalogSearch(index, query)
     local q = string_trim(query)
     local page = (index or 0) + 1
     -- WebView-first: the browse page honours ?q= server-side (1.0.3).
+    local qs = "q=" .. url_encode(q)
+        .. "&page=" .. page .. "&sort=latest&safe_mode=1"
     local capItems, capHasNext = capturedCards(baseUrl
-        .. "/browse-comics/?q=" .. url_encode(q)
-        .. "&page=" .. page .. "&sort=latest&safe_mode=1",
-        page, "search:" .. q)
+        .. "/browse-comics/?" .. qs, page, "search:" .. q, qs)
     if #capItems == 0 then
         log_error("mgeko: search capture empty q=" .. q)
     end
