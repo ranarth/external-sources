@@ -1,6 +1,6 @@
 id       = "mgeko"
 name     = "MGEKO"
-version  = "1.0.3"
+version  = "1.0.4"
 baseUrl  = "https://www.mgeko.cc"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/mgeko.png"
@@ -48,6 +48,21 @@ content_type = "manga"
 -- that 403s on-device. The JSON endpoint + /search/ page remain only as
 -- fallbacks when a capture yields nothing. Card parsing also falls back
 -- to bare /manga/ anchors in case the WebView DOM drops .comic-card.
+--
+-- 1.0.4: author showed on no title on-device, even ones whose detail page
+-- carries a real author (many titles genuinely say "Updating"). The old
+-- getter had four ways to lose it: it only read .author a inside the
+-- .novel-header fragment and never fell through to the rest of the body
+-- when that scope yielded a placeholder; a placeholder title attribute
+-- ("Updating") shadowed a real link text; an HTTP body containing only
+-- og:title counted as a detail page, so the WebView capture never ran;
+-- and a captured page was session-cached forever, so one early/incomplete
+-- capture stuck. Author now tries, in order, header then whole body:
+-- .author a / [itemprop=author] / .author span / .author-name / author
+-- links (text, title and content attributes, href slug last), then
+-- meta author, JSON-LD author, and a raw-markup regex. Captured pages
+-- expire after two minutes; an HTTP detail page with no author marker
+-- at all also falls through to one capture.
 
 -- Old builds ship no require_lib: keep the plugin loadable (a top-level error
 -- would drop it from the source list) and fail on the first call instead.
@@ -342,37 +357,66 @@ end
 
 -- ── Book metadata ──
 
--- Captured detail pages, session-cached by URL: getBook* run in parallel
--- and must share one capture. Failures cool down for a minute so a blocked
--- page does not burn one capture per getBook* call.
+-- Captured detail pages, cached by URL for two minutes: the getBook*
+-- sequence must share one capture, but a capture taken before the page
+-- finished rendering (or while the author was still a placeholder) must
+-- not stick for the whole session. Failures cool down for a minute so a
+-- blocked page does not burn one capture per getBook* call.
 local _detailCache, _detailFailedAt = {}, {}
+local DETAIL_CACHE_TTL = 120
 
+-- og:title alone is not a detail page: it sits in <head> of interstitial
+-- and partial responses too, and accepting it meant the capture fallback
+-- (the only path that works on-device) never ran.
 local function looksLikeDetail(body)
     return type(body) == "string" and body ~= ""
-        and (string.find(body, "novel-header", 1, true) ~= nil
-            or string.find(body, "og:title", 1, true) ~= nil)
+        and string.find(body, "novel-header", 1, true) ~= nil
+end
+
+local function hasAuthorMarker(body)
+    return string.find(body, 'itemprop="author"', 1, true) ~= nil
+        or string.find(body, "itemprop='author'", 1, true) ~= nil
+        or string.find(body, 'class="author', 1, true) ~= nil
+        or string.find(body, "class='author", 1, true) ~= nil
+        or string.find(body, "/author/", 1, true) ~= nil
 end
 
 local function detailBody(bookUrl)
     local url = normalizeBookUrl(bookUrl)
-    if _detailCache[url] then return _detailCache[url] end
+    local cached = _detailCache[url]
+    if cached and os.time() - cached.at < DETAIL_CACHE_TTL then
+        return cached.body
+    end
     -- The fetch lib's own http_get is unprotected, so pcall around it:
     -- a 403 throw must land here, not abort the getBook* call.
     local ok, body = pcall(fetchPage, url)
-    if ok and looksLikeDetail(body) then return body end
+    if ok and looksLikeDetail(body) and hasAuthorMarker(body) then
+        return body
+    end
     if not ok then
         log_error("mgeko: detail fetch threw for " .. tostring(url)
             .. ": " .. tostring(body))
+        body = nil
+    elseif not looksLikeDetail(body) then
+        body = nil
     end
+    -- HTTP failed, or it returned a detail page with no author markup at
+    -- all (a variant the raw client gets but the rendered page does not):
+    -- one capture, shared by the whole getBook* sequence via the cache.
     local failedAt = _detailFailedAt[url]
-    if failedAt and os.time() - failedAt < 60 then return nil end
+    if failedAt and os.time() - failedAt < 60 then return body end
     local html = captureHtml(url, ".novel-header", 2500)
     if looksLikeDetail(html) then
-        _detailCache[url] = html
+        _detailCache[url] = { body = html, at = os.time() }
         return html
     end
     _detailFailedAt[url] = os.time()
-    return nil
+    if body then
+        -- Keep the HTTP page (title/cover/genres still parse) and cache it
+        -- so the remaining getters do not each retry the capture.
+        _detailCache[url] = { body = body, at = os.time() }
+    end
+    return body
 end
 
 -- Detail fields live in .novel-header; fall back to the whole page in case
@@ -425,23 +469,146 @@ function getBookCoverImageUrl(bookUrl)
     return og and og ~= "" and absUrl(og) or nil
 end
 
-function getBookAuthor(bookUrl)
-    local body = detailBody(bookUrl)
-    if not body then return nil end
+-- "Updating"/"Unknown"/"-" are placeholders shown when the site does not
+-- know the author yet; they must never shadow a real name carried by
+-- another attribute or another node, so every candidate is filtered on
+-- its own instead of taking the first non-empty one.
+local AUTHOR_PLACEHOLDERS = {
+    ["updating"] = true, ["updating..."] = true, ["unknown"] = true,
+    ["unknown author"] = true, ["-"] = true, ["--"] = true,
+    ["n/a"] = true, ["na"] = true, ["none"] = true,
+    ["not provided"] = true, ["author"] = true, ["authors"] = true,
+}
+
+local function cleanAuthorName(raw)
+    if type(raw) ~= "string" then return nil end
+    local name = string_clean(raw:gsub("&amp;", "&"))
+    -- Strip a leading label ("Author: X", "by X") and anything from an
+    -- Artist label on, in case a whole info block was captured as text.
+    name = string_trim(regex_replace(name,
+        "^(?i)(authors?|by)(\\s*[:\\-]\\s*|\\s+)", ""))
+    local artistAt = string.find(string.lower(name), "artist:", 1, true)
+    if artistAt then name = string_trim(string.sub(name, 1, artistAt - 1)) end
+    name = string_trim(regex_replace(name, "[,;]+$", ""))
+    if name == "" or #name > 100 then return nil end
+    if AUTHOR_PLACEHOLDERS[string.lower(name)] then return nil end
+    return name
+end
+
+-- Last resort for a link whose text/title are placeholders: the author
+-- slug itself ("/author/wenyuan-culture/" -> "Wenyuan Culture").
+local function authorFromHref(href)
+    if type(href) ~= "string" then return nil end
+    local slug = string.match(href, "/author/([^/?#]+)")
+    if not slug or string.match(slug, "^%d+$") then return nil end
+    local name = slug:gsub("[-_]+", " ")
+    name = name:gsub("(%a)([%w']*)", function(first, rest)
+        return string.upper(first) .. rest
+    end)
+    return cleanAuthorName(name)
+end
+
+local function collectAuthors(els)
     local names, seen = {}, {}
-    for _, a in ipairs(selectAllScoped(body, ".author a")) do
-        -- The author name is in the title attribute; "Updating"/"Unknown"/"-"
-        -- are placeholders shown when the site does not know the author yet.
-        local name = string_clean(a:attr("title") or "")
-        if name == "" then name = string_clean(a.text or "") end
-        local lower = string.lower(name)
-        if name ~= "" and lower ~= "updating" and lower ~= "unknown"
-            and name ~= "-" and not seen[name] then
+    for _, el in ipairs(els) do
+        -- Text first (title can be a tooltip), then title, then a
+        -- microdata content attribute; the href slug only if all three
+        -- are placeholders/empty.
+        local name = cleanAuthorName(el.text)
+            or cleanAuthorName(el:attr("title"))
+            or cleanAuthorName(el:attr("content"))
+            or authorFromHref(el.href)
+        if name and not seen[name] then
             seen[name] = true
             names[#names + 1] = name
         end
     end
-    return #names > 0 and table.concat(names, ", ") or nil
+    return names
+end
+
+local function jsonLdAuthors(body)
+    local names, seen = {}, {}
+    local function add(value)
+        local name
+        if type(value) == "string" then
+            name = cleanAuthorName(value)
+        elseif type(value) == "table" then
+            if type(value.name) == "string" then
+                name = cleanAuthorName(value.name)
+            else
+                for _, item in ipairs(value) do add(item) end
+            end
+        end
+        if name and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    for _, script in ipairs(html_select(body,
+        "script[type='application/ld+json']")) do
+        local ok, data = pcall(json_parse, script.html or script.text or "")
+        if ok and type(data) == "table" then
+            add(data.author)
+            if type(data["@graph"]) == "table" then
+                for _, item in ipairs(data["@graph"]) do
+                    if type(item) == "table" then add(item.author) end
+                end
+            end
+        end
+    end
+    return names
+end
+
+-- Raw-markup fallback for when the parsed DOM lost the author node
+-- (invalid nesting, template/noscript wrapping in the captured DOM).
+local function rawMarkupAuthors(body)
+    local candidates = {
+        string.match(body, 'itemprop=["\']author["\'][^>]*>([^<]+)'),
+        string.match(body,
+            'class=["\'][^"\']*author[^"\']*["\'][^>]*>.-title=["\']([^"\']+)["\']'),
+        string.match(body,
+            'class=["\'][^"\']*author[^"\']*["\'][^>]*>%s*<a[^>]*>([^<]+)'),
+    }
+    for _, raw in ipairs(candidates) do
+        local name = cleanAuthorName(raw)
+        if name then return { name } end
+    end
+    local slugName = authorFromHref(
+        string.match(body, 'href=["\']([^"\']*/author/[^"\']*)["\']'))
+    return slugName and { slugName } or {}
+end
+
+function getBookAuthor(bookUrl)
+    local body = detailBody(bookUrl)
+    if not body then return nil end
+    -- Header scope first, then the whole body: the old code stopped at
+    -- the header fragment even when it only held a placeholder, and the
+    -- fragment reparse can also drop nodes the full page keeps.
+    local scopes = { detailScope(body) }
+    if scopes[1] ~= body then scopes[#scopes + 1] = body end
+    local selectors = {
+        ".author a", ".authors a", "[itemprop='author']",
+        ".author span", ".author-name a", ".author-name",
+        "a[href*='/author/']", ".author",
+    }
+    for _, scope in ipairs(scopes) do
+        for _, selector in ipairs(selectors) do
+            local names = collectAuthors(html_select(scope, selector))
+            if #names > 0 then return table.concat(names, ", ") end
+        end
+    end
+    local meta = cleanAuthorName(
+        html_attr(body, "meta[name='author']", "content"))
+        or cleanAuthorName(
+            html_attr(body, "meta[property='article:author']", "content"))
+    if meta then return meta end
+    local names = jsonLdAuthors(body)
+    if #names == 0 then names = rawMarkupAuthors(body) end
+    if #names > 0 then return table.concat(names, ", ") end
+    log_error("mgeko: no author found for " .. tostring(bookUrl)
+        .. " bodyLen=" .. #body
+        .. " authorMarker=" .. tostring(hasAuthorMarker(body)))
+    return nil
 end
 
 function getBookDescription(bookUrl)

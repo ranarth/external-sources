@@ -1,6 +1,6 @@
 id       = "mgread"
 name     = "MGREAD"
-version  = "1.0.0"
+version  = "1.0.1"
 -- MGREAD (mgread.io) runs the InitManga WordPress theme (verified via
 -- keiyoushi). Catalogue/detail/chapter pages are server-rendered HTML;
 -- search and the chapter list are JSON:
@@ -8,6 +8,8 @@ version  = "1.0.0"
 --   GET /wp-json/initlise/v1/search?term=&page=
 --       -> [{title,url,thumb,post_type}]   (post_type "manga" only)
 --   GET /manga/<slug>/                detail; body class carries postid-<id>
+--   GET /wp-json/wp/v2/author_tax?post=<id>
+--       -> [{name,...}] author terms (author fallback; often [] on mgread)
 --   GET /wp-json/initmanga/v1/chapters?manga_id=&per_page=50&paged=
 --       -> {items:[{title,number,slug,created_at,lock_type,is_purchased}],
 --           total_pages}
@@ -219,43 +221,122 @@ function getBookGenres(bookUrl)
     return genres
 end
 
--- div.manga-info-details rows are "Label:" + value in the next sibling, so
--- the flattened text is either "Author: Name" on one line or the label and
--- the value on consecutive lines.
+-- div.manga-info-details rows are a bare "Label:" text node followed by the
+-- value in the next element sibling (keiyoushi InitManga infoValue; the EN
+-- label is "Author", cf. MangaDrama -- MgreadIo itself never overrides the
+-- Turkish default, so upstream gets no author here either). html_text only
+-- breaks on <p>/<br>, so rows without <br> flatten into a single line
+-- ("Alternate Title: X Author: Y Illustrator: Z ...") and a line-start
+-- label match misses Author entirely. Replacing every tag with <br> puts
+-- each label/value fragment on its own line whatever the row markup is.
+local INFO_LABELS = {
+    "alternate title", "author", "authors", "illustrator", "artist",
+    "uploader", "country", "type", "status", "genre", "genres", "team",
+    "designer", "publisher", "release", "schedule", "age rating",
+    "rating", "views", "chapters",
+}
+
+-- Cut a value fragment at the next known " Label:" (plain-text rows with
+-- no tags between fields stay in one fragment even after segmentation).
+local function cutAtNextLabel(text)
+    local lower = text:lower()
+    local cut
+    for _, known in ipairs(INFO_LABELS) do
+        local at = lower:find(" " .. known .. ":", 1, true)
+        if at and at > 1 and (not cut or at < cut) then cut = at end
+    end
+    if cut then text = string_trim(text:sub(1, cut - 1)) end
+    return text
+end
+
+local function isInfoLabelLine(line)
+    local lower = line:lower()
+    for _, known in ipairs(INFO_LABELS) do
+        if lower == known .. ":"
+            or lower:sub(1, #known + 2) == known .. ": " then
+            return true
+        end
+    end
+    -- Any other short "Word(s):" fragment is a row label, not a value.
+    return line:match("^%a[%a /%(%)%-]*:$") ~= nil
+end
+
 local function infoField(body, label)
     local el = html_select_first(body, "div.manga-info-details")
     if not el then return nil end
+    local segmented = el.html:gsub("<[^>]*>", "<br>")
     local lines = {}
-    for line in (html_text(el.html) .. "\n"):gmatch("([^\n]*)\n") do
+    for line in (html_text(segmented) .. "\n"):gmatch("([^\n]*)\n") do
         local t = string_clean(line)
         if t ~= "" then lines[#lines + 1] = t end
     end
     local lowerLabel = label:lower() .. ":"
     for i, line in ipairs(lines) do
         if line:lower():sub(1, #lowerLabel) == lowerLabel then
-            local value = string_trim(line:sub(#label + 2))
-            if value == "" and lines[i + 1]
-                and not lines[i + 1]:match("^%a[%a ]*:") then
-                value = lines[i + 1]
+            local parts = {}
+            local inline = cutAtNextLabel(string_trim(line:sub(#label + 2)))
+            if inline ~= "" then parts[#parts + 1] = inline end
+            -- Value element(s) follow the label: collect fragments (a
+            -- multi-author value is several links) until the next row.
+            for j = i + 1, #lines do
+                if isInfoLabelLine(lines[j]) then break end
+                local part = cutAtNextLabel(lines[j])
+                if part ~= "" then parts[#parts + 1] = part end
+                if part ~= lines[j] then break end
             end
+            local value = table.concat(parts, " ")
+                :gsub("%s+,", ","):gsub(",%s*,", ",")
+            value = string_clean(value)
             return value ~= "" and value or nil
         end
     end
     return nil
 end
 
+-- "Unknown"/"Updating"/"-"/"N/A" are placeholders for a missing credit.
+local function cleanAuthor(author)
+    if not author then return nil end
+    author = string_clean(author)
+    local lower = author:lower()
+    if author == "" or author == "-" or lower == "unknown"
+        or lower == "updating" or lower == "n/a" then
+        return nil
+    end
+    return author
+end
+
+-- The theme's author credit is the author_tax taxonomy; when the detail
+-- page renders no Author row, the terms are still readable over REST
+-- (the endpoint is in the manga post's _links). On mgread the importer
+-- usually leaves author_tax empty, so this returns nil there -- it only
+-- rescues titles whose terms exist but whose row markup differs.
+local function authorFromTax(body)
+    local postId = body:match("postid%-(%d+)")
+    if not postId then return nil end
+    local data = apiJson(baseUrl .. "/wp-json/wp/v2/author_tax?post=" .. postId)
+    if type(data) ~= "table" then return nil end
+    local names, seen = {}, {}
+    for _, term in ipairs(data) do
+        if type(term) == "table" and type(term.name) == "string" then
+            local name = cleanAuthor(html_text(term.name))
+            if name and not seen[name] then
+                seen[name] = true
+                names[#names + 1] = name
+            end
+        end
+    end
+    if #names == 0 then return nil end
+    return table.concat(names, ", ")
+end
+
 function getBookAuthor(bookUrl)
     local body = fetch(bookUrl)
     if not body then return nil end
-    -- Author only: the Artist field is a different credit and must not be
-    -- merged in or used as a fallback. "Unknown"/"Updating"/"-" are the
-    -- site's placeholders when it does not know the author yet.
-    local author = infoField(body, "Author")
-    if not author then return nil end
-    local lower = author:lower()
-    if lower == "unknown" or lower == "updating" or author == "-" then
-        return nil
-    end
+    -- Author only: the Illustrator/Artist field is a different credit and
+    -- must not be merged in or used as a fallback.
+    local author = cleanAuthor(infoField(body, "Author"))
+        or cleanAuthor(infoField(body, "Authors"))
+        or authorFromTax(body)
     return author
 end
 
