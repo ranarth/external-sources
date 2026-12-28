@@ -1,13 +1,14 @@
 
 id           = "animesail"
 name         = "Animesail"
-version      = "1.0.0"
+version      = "1.0.1"
 baseUrl      = "https://v1.animesail.xyz"
 language     = "id"
 content_type = "video"
 icon        = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/animesail.png"
 
-local CATALOG = baseUrl .. "/anime/"
+local CATALOG = baseUrl .. "/rilisan-anime-terbaru/page/"
+local FALLBACK = "https://anisail.com"
 local SEARCH  = baseUrl .. "/?s="
 local BATCH_TIMEOUT = 10000
 
@@ -81,60 +82,106 @@ end
 
 local _pageCache = {}
 
+local HEADERS = {
+    ["User-Agent"] = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
+    ["Accept"] = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    ["Cookie"] = "_as_ipin_ct=ID; _as_ipin_tz=Asia/Jakarta; _as_ipin_lc=id-ID",
+}
+
+local function usable(body)
+    if type(body) ~= "string" or body == "" then return false end
+    return body:find("listupd", 1, true) ~= nil
+        or body:find("entry-title", 1, true) ~= nil
+        or body:find("daftar", 1, true) ~= nil
+        or body:find("mobius", 1, true) ~= nil
+        or body:find("mirror", 1, true) ~= nil
+end
+
 local function fetchPage(url)
     local cached = _pageCache[url]
     if cached ~= nil then return cached end
-    local r = http_get(url, { timeout = 15000 })
-    if not r.success then
+    local r = http_get(url, { timeout = 15000, headers = HEADERS })
+    local body = r.success and r.body or nil
+    if not usable(body) and url:find("v1.animesail.xyz", 1, true) then
+        local alt = url:gsub("https://v1%.animesail%.xyz", FALLBACK)
+        local r2 = http_get(alt, { timeout = 15000, headers = HEADERS })
+        if r2.success and usable(r2.body) then body = r2.body end
+    end
+    if not body then
         log_error("Animesail: page request failed (HTTP " .. tostring(r.code) .. ") " .. url)
         return nil
     end
-    _pageCache[url] = r.body
-    return r.body
+    _pageCache[url] = body
+    return body
 end
 
 
+local function properLink(href)
+    local url = absUrl(href)
+    if url:find("/anime/", 1, true) then return url end
+    local origin, slug = url:match("^(https?://[^/]+)/(.+)$")
+    if not slug then return url end
+    slug = slug:gsub("/$", "")
+    slug = slug:match("^(.-)%-episode%-") or slug
+    return origin .. "/anime/" .. slug .. "/"
+end
+
+local function cleanTitle(title)
+    title = string_clean(title)
+    title = title:gsub("[Ee]pisode%s?%d+", "")
+    title = title:gsub("Subtitle Indonesia", ""):gsub("Sub Indo", "")
+    title = string_clean(title):gsub("%s*%-$", "")
+    return string_clean(title)
+end
+
 local function itemToBook(html)
-    local link = html_select_first(html, ".bsx a[itemprop=url]")
+    local link = html_select_first(html, "a[href]")
     if not link then return nil end
     local href = link.href
-    local title = link.title
     if type(href) ~= "string" or href == "" then return nil end
+    local titleEl = html_select_first(html, ".tt > h2") or html_select_first(html, "h2")
+    local title = titleEl and html_text(titleEl.html) or link.title
     if type(title) ~= "string" or title == "" then title = html_text(link.html) end
-    if type(title) ~= "string" or title == "" then return nil end
-    local book = { title = string_clean(title), url = absUrl(href) }
-    local img = html_select_first(html, "img.ts-post-image")
-    if img and type(img.src) == "string" and img.src ~= "" then
-        book.cover = absUrl(img.src)
+    title = cleanTitle(title or "")
+    if title == "" then return nil end
+    local book = { title = title, url = properLink(href) }
+    local img = html_select_first(html, "div.limit img") or html_select_first(html, "img")
+    if img then
+        local src = img.src
+        if type(src) ~= "string" or src == "" then src = img:attr("data-src") end
+        if type(src) == "string" and src ~= "" then book.cover = src:sub(1,1) == "/" and (FALLBACK .. src) or absUrl(src) end
     end
     return book
 end
 
 local function collectBooks(body)
-    local items = {}
+    local items, seen = {}, {}
     if type(body) ~= "string" then return items end
-    for _, art in ipairs(html_select(body, "article.bs")) do
+    for _, art in ipairs(html_select(body, "article")) do
         local book = itemToBook(art.html)
-        if book then
+        if book and not seen[book.url] then
             local t = book.title:lower()
-            if not (t:find("hentai",1,true) or t:find("ecchi",1,true) or t:find("adult",1,true)) then table.insert(items, book) end
+            if not (t:find("hentai",1,true) or t:find("ecchi",1,true) or t:find("adult",1,true)) then
+                seen[book.url] = true
+                table.insert(items, book)
+            end
         end
     end
     return items
 end
 
-local function catalogHasNext(body)
-    local hpage = html_select_first(body, ".hpage")
-    if not hpage then return false end
-    return html_select_first(hpage.html, "a.r") ~= nil
+local function catalogHasNext(body, index)
+    if type(body) ~= "string" then return false end
+    if body:find('class="next', 1, true) or body:find("next page-numbers", 1, true) then return true end
+    return body:find("/page/" .. (index + 2) .. "/", 1, true) ~= nil
 end
 
 function getCatalogList(index)
     ensureEngine()
     index = tonumber(index) or 0
-    local body = fetchPage(CATALOG .. "?page=" .. (index + 1))
+    local body = fetchPage(CATALOG .. (index + 1) .. "/")
     if not body then return { items = {}, hasNext = false } end
-    return { items = collectBooks(body), hasNext = catalogHasNext(body) }
+    return { items = collectBooks(body), hasNext = catalogHasNext(body, index) }
 end
 
 
@@ -222,23 +269,23 @@ end
 function getCatalogFiltered(index, filters)
     ensureEngine()
     index = tonumber(index) or 0
-    local page = CATLIB.nextIndex(index)
-    local params = { "page=" .. page }
     local genres = filters and filters["genre_included"] or {}
+    local genre = nil
     if type(genres) == "table" then
         for _, v in ipairs(genres) do
-            if type(v) == "string" and v ~= "" then
-                params[#params + 1] = "genre%5B%5D=" .. url_encode(v)
-            end
+            if type(v) == "string" and v ~= "" then genre = v break end
         end
     end
-    local order = filters and filters["order"] or ""
-    if type(order) == "string" and order ~= "" then
-        params[#params + 1] = "order=" .. url_encode(order)
+    local url
+    if genre then
+        url = baseUrl .. "/genres/" .. url_encode(genre) .. "/"
+        if index > 0 then url = url .. "page/" .. (index + 1) .. "/" end
+    else
+        url = CATALOG .. (index + 1) .. "/"
     end
-    local body = fetchPage(CATALOG .. "?" .. table.concat(params, "&"))
+    local body = fetchPage(url)
     if not body then return { items = {}, hasNext = false } end
-    return { items = collectBooks(body), hasNext = catalogHasNext(body) }
+    return { items = collectBooks(body), hasNext = catalogHasNext(body, index) }
 end
 
 function getCatalogSearch(index, query)
@@ -253,7 +300,7 @@ function getCatalogSearch(index, query)
     local body = fetchPage(url)
     if not body then return { items = {}, hasNext = false } end
     local items = collectBooks(body)
-    local hasNext = string.find(body, 'class="next page-numbers"', 1, true) ~= nil
+    local hasNext = catalogHasNext(body, index)
     if not hasNext and index == 0 then hasNext = CATLIB.hasNextPage(items) end
     return { items = items, hasNext = hasNext }
 end
@@ -280,7 +327,7 @@ function getBookCoverImageUrl(bookUrl)
     if not body then return nil end
     local url = html_attr(body, 'meta[property="og:image"]', "content")
     if type(url) ~= "string" or url == "" then
-        local img = html_select_first(body, ".thumb img")
+        local img = html_select_first(body, "div.entry-content > img") or html_select_first(body, ".thumb img")
         if img then url = img.src end
     end
     if type(url) ~= "string" or url == "" then return nil end
@@ -292,21 +339,32 @@ function getBookDescription(bookUrl)
     ensureEngine()
     local body = fetchPage(bookUrl)
     if not body then return nil end
-    local el = html_select_first(body, ".bixbox.synp .entry-content")
+    local el = html_select_first(body, "div.entry-content > p") or html_select_first(body, ".bixbox.synp .entry-content")
     if not el then return nil end
     local text = string_trim(html_text(el.html))
     return text ~= "" and text or nil
+end
+
+local function infoField(body, label)
+    for _, row in ipairs(html_select(body, "tbody tr")) do
+        local th = html_select_first(row.html, "th")
+        local td = html_select_first(row.html, "td")
+        if th and td and string_clean(html_text(th.html)):lower():find(label:lower(), 1, true) then
+            local value = string_clean(html_text(td.html))
+            if value ~= "" then return value end
+        end
+    end
+    local text = string_clean(html_text(body))
+    return text:match(label .. ":%s*([^:]+)")
 end
 
 function getBookStatus(bookUrl)
     ensureEngine()
     local body = fetchPage(bookUrl)
     if not body then return nil end
-    local el = html_select_first(body, ".spe")
-    if not el then return nil end
-    local status = string_clean(html_text(el.html)):match("Status:%s*([%w]+)")
-    if not status or status == "" then return nil end
-    return status
+    local status = infoField(body, "Status")
+    if status then status = status:match("([%w]+)") end
+    return status ~= "" and status or nil
 end
 
 function getBookRating(bookUrl)
@@ -324,11 +382,14 @@ function getBookGenres(bookUrl)
     ensureEngine()
     local body = fetchPage(bookUrl)
     if not body then return {} end
-    local genres = {}
-    for _, a in ipairs(html_select(body, ".genxed a")) do
+    local genres, seen = {}, {}
+    for _, a in ipairs(html_select(body, 'a[href*="/genres/"]')) do
         local text = string_clean(html_text(a.html))
         local lt = text:lower()
-        if text ~= "" and lt ~= "hentai" and lt ~= "ecchi" and lt ~= "adult" then table.insert(genres, text) end
+        if text ~= "" and not seen[lt] and lt ~= "hentai" and lt ~= "ecchi" and lt ~= "adult" then
+            seen[lt] = true
+            table.insert(genres, text)
+        end
     end
     return genres
 end
@@ -337,10 +398,7 @@ function getBookAuthor(bookUrl)
     ensureEngine()
     local body = fetchPage(bookUrl)
     if not body then return nil end
-    local el = html_select_first(body, ".spe")
-    if not el then return nil end
-    local text = string_clean(html_text(el.html))
-    local author = text:match("Studio:%s*([^:]+)%s*Released") or text:match("Author:%s*([^:]+)%s*Status")
+    local author = infoField(body, "Studio") or infoField(body, "Author")
     if author then author = string_clean(author) end
     return author ~= "" and author or nil
 end
@@ -350,19 +408,17 @@ function getChapterList(bookUrl)
     local body = fetchPage(bookUrl)
     if not body then return {} end
     local rows = {}
-    for _, li in ipairs(html_select(body, ".eplister li")) do
+    local lis = html_select(body, "ul.daftar > li")
+    if #lis == 0 then lis = html_select(body, ".eplister li") end
+    for _, li in ipairs(lis) do
         local link = html_select_first(li.html, "a[href]")
-        if link then
-            local href = link.href
-            if type(href) == "string" and href ~= "" then
-                local num = html_select_first(li.html, ".epl-num")
-                local label = num and string_clean(html_text(num.html)) or nil
-                if not label or label == "" then label = string_clean(link.text) end
-                rows[#rows + 1] = {
-                    title = "Episode " .. (label or tostring(#rows + 1)),
-                    url   = absUrl(href),
-                }
-            end
+        if link and type(link.href) == "string" and link.href ~= "" then
+            local label = string_clean(html_text(link.html))
+            local num = label:match("[Ee]pisode%s?(%d+)")
+            rows[#rows + 1] = {
+                title = num and ("Episode " .. num) or (label ~= "" and label or ("Episode " .. (#rows + 1))),
+                url = absUrl(link.href),
+            }
         end
     end
     local chapters, seen = {}, {}
@@ -495,14 +551,39 @@ local RESOLVERS = {
 }
 
 
+local function mirrorOptions(body)
+    local options = MIRRORS.mirrorOptions(body, baseUrl)
+    if options and #options > 0 then return options end
+    local out = {}
+    for _, opt in ipairs(html_select(body, ".mobius .mirror option")) do
+        local encoded = opt:attr("data-em")
+        if type(encoded) == "string" and encoded ~= "" then
+            local decoded = base64_decode(encoded)
+            if type(decoded) == "string" and decoded ~= "" then
+                decoded = decoded:gsub("v1%.animesail%.xyz", "anisail.com")
+                local src = decoded:match('src="([^"]+)"') or decoded:match("src='([^']+)'")
+                if src and not src:find("[%s\"<>]") and not src:find("statistic", 1, true) then
+                    local popup = src:match("[?&]url=([^&]+)")
+                    if src:find("/utils/player/popup", 1, true) and popup then
+                        src = popup:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+                    end
+                    out[#out + 1] = { label = string_clean(html_text(opt.html)), embed = absUrl(src) }
+                end
+            end
+        end
+    end
+    return out
+end
+
 function getVideoList(episodeUrl)
     ensureEngine()
-    local r = http_get(episodeUrl, { timeout = 15000 })
+    local epBody = fetchPage(episodeUrl)
+    local r = { success = epBody ~= nil, body = epBody, code = epBody and 200 or 0 }
     if not r.success then
         log_error("Animesail: episode request failed (HTTP " .. tostring(r.code) .. ")")
         return {}
     end
-    local options = MIRRORS.mirrorOptions(r.body, baseUrl)
+    local options = mirrorOptions(r.body)
     if not options or #options == 0 then
         log_error("Animesail: no mirror list on " .. tostring(episodeUrl))
         return {}
