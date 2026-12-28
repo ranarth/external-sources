@@ -1,42 +1,6 @@
--- ── Metadata ─────────────────────────────────────────────────────────────────
--- FuckNovelpia (fucknovelpia.com) — English translations of Korean/Chinese/Japanese
--- web novels. Server-rendered PHP, no JSON API.
---   Catalog  : /search.php?sort=<sort>  (24 cards, <li class="book card-book">)
---              pager: "Page X of Y" in .pager__status; the server clamps pages past
---              1000 to page 1000, so X (not Y) decides hasNext.
---   Search   : the same page with &q=<query> (without sort the site ranks
---              by relevance).
---   Filters  : sort / quality / country / status / genres_include[] / genres_exclude[]
---              / genre_mode / tags_include[] / tags_exclude[] / tag_mode / feed /
---              chapters_min / chapters_max / year_from / year_to / letter / author /
---              uploader / translator_group / read_only / has_images  (all read from
---              the advanced-search form and verified against live responses).
---   Updates  : /updates.php?type=updates|new-novel&quality=...&country=...&page=N
---              (release feed, 100 rows per site page, handed out 20 per call).
---   Book     : /novel/<slug> — one <script type="application/ld+json"> Book block
---              (name, description, author, genre, numberOfPages, datePublished,
---              creativeWorkStatus, aggregateRating, alternateName, translationOfWork)
---              plus DOM facts: .novel-hero__cover img (+ its onerror fallback — the
---              CDN holds exactly one of cover.webp/cover.jpg per book), .flag-pill
---              (KR/CN/JP), time.novel-upd-bar__dt, .low-tag.
---   Chapters : /chapter.php?hash=<hash>&ch=NNNN — the list lives in
---              #chapter-list, oldest first. Long books carry only the first
---              rows inline (data-ssr-partial); the rest comes from
---              /v2/api_chapter_list.php?hash=<hash>[&v=<version>].
---              .ch-img-pill marks illustration chapters and appends 🖼 to the title.
---   Text     : #reader (<p> paragraphs, inline <img> illustrations are kept by
---              html_text as <img src="..."/>).
---   Cloudflare: catalog/book/search answer 200; chapter.php answers a JS challenge,
---              so the engine's built-in CF bypass is required (no cf_options).
---
--- BookMeta.extras keys with a visible effect in MiruTime:
---   altTitle -> subtitle under the title; tags -> chips next to the genres
---   (country flag + "Low quality"); language -> origin-language tag (EPUB naming).
--- Other keys are stored but no screen renders them.
-
 id       = "fucknovelpia"
 name     = "FuckNovelpia"
-version  = "1.0.1"
+version  = "1.0.2"
 baseUrl  = "https://fucknovelpia.com"
 language = "en"
 icon     = "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/fucknovelpia.png"
@@ -97,6 +61,15 @@ local function digits(v)
     return (string.gsub(tostring(v), "%D", ""))
 end
 
+local ADULT_WORDS = { "adult", "smut", "erotic", "explicit sex", "hentai", "18+", "19+" }
+local function isAdultText(t)
+    t = string.lower(tostring(t or ""))
+    for _, w in ipairs(ADULT_WORDS) do
+        if string.find(t, w, 1, true) then return true end
+    end
+    return false
+end
+
 -- ── Catalog / search / filtered search ───────────────────────────────────────
 
 -- "Page 1000 of 1,345" -> requested_page_matches, total_pages.
@@ -116,7 +89,7 @@ local function fetchItems(url, page)
     for _, card in ipairs(html_select(body, "li.card-book")) do
         local a = html_select_first(card.html, "a[href]")
         local titleEl = html_select_first(card.html, "h3.book__title")
-        if a and titleEl then
+        if a and titleEl and not isAdultText(card.html) then
             items[#items + 1] = {
                 title = string_clean(titleEl.text),
                 url   = absUrl(a.href),
@@ -161,7 +134,7 @@ local function parseUpdateRows(body)
         if string.find(href, "/novel/", 1, true) then
             local t = html_select_first(row.html, ".rt-title")
             local title = t and string_clean(t.text) or ""
-            if title ~= "" then
+            if title ~= "" and not isAdultText(row.html) then
                 items[#items + 1] = {
                     title = title,
                     url   = absUrl(href),
@@ -266,8 +239,12 @@ local function buildUrl(index, filters)
     for _, key in ipairs({ "chapters_min", "chapters_max", "year_from", "year_to" }) do
         add(key, digits(filters and filters[key]))
     end
-    for _, v in ipairs(list(filters, "genres_included")) do add("genres_include[]", v) end
+    for _, v in ipairs(list(filters, "genres_included")) do
+        if tostring(v) ~= "10" and tostring(v) ~= "11" then add("genres_include[]", v) end
+    end
     for _, v in ipairs(list(filters, "genres_excluded")) do add("genres_exclude[]", v) end
+    add("genres_exclude[]", "10")
+    add("genres_exclude[]", "11")
     for _, v in ipairs(list(filters, "tags_included")) do add("tags_include[]", v) end
     local excluded, seenExcluded = {}, {}
     local function addExcluded(v)
@@ -279,6 +256,7 @@ local function buildUrl(index, filters)
         end
     end
     for _, v in ipairs(list(filters, "tags_excluded")) do addExcluded(v) end
+    for _, v in ipairs({ "erotic", "explicit sex", "smut" }) do addExcluded(v) end
     for _, v in ipairs(list(filters, "exclude_tags_included")) do addExcluded(v) end
     for _, v in ipairs(excluded) do add("tags_exclude[]", v) end
     if scalar(filters, "has_images") == "true" then add("has_images", "1") end
@@ -407,7 +385,7 @@ function getBookGenres(bookUrl)
 
     local out = {}
     for _, g in ipairs(genres) do
-        if type(g) == "string" and g ~= "" then out[#out + 1] = string_trim(g) end
+        if type(g) == "string" and g ~= "" and not isAdultText(g) then out[#out + 1] = string_trim(g) end
     end
     return out
 end
@@ -750,8 +728,6 @@ local GENRE_OPTIONS = {
     { value = "14", label = "Sci-Fi" },
     { value = "13", label = "Historical" },
     { value = "5",  label = "Horror" },
-    { value = "10", label = "Smut" },
-    { value = "11", label = "Adult" },
     { value = "16", label = "Sports" },
 }
 
@@ -832,9 +808,7 @@ local TAG_OPTIONS = {
     { value = "elves", label = "Elves" },
     { value = "empire building", label = "Empire building" },
     { value = "enemies to lovers", label = "Enemies to lovers" },
-    { value = "erotic", label = "Erotic" },
     { value = "experiments", label = "Experiments" },
-    { value = "explicit sex", label = "Explicit sex" },
     { value = "fake dating", label = "Fake dating" },
     { value = "family drama", label = "Family drama" },
     { value = "farming", label = "Farming" },
@@ -845,7 +819,6 @@ local TAG_OPTIONS = {
     { value = "found family", label = "Found family" },
     { value = "fox girl", label = "Fox girl" },
     { value = "friends to lovers", label = "Friends to lovers" },
-    { value = "futanari", label = "Futanari" },
     { value = "game world", label = "Game world" },
     { value = "game-like world", label = "Game-like world" },
     { value = "gangs", label = "Gangs" },
@@ -897,7 +870,6 @@ local TAG_OPTIONS = {
     { value = "merchant life", label = "Merchant life" },
     { value = "military", label = "Military" },
     { value = "military setting", label = "Military setting" },
-    { value = "mind break", label = "Mind break" },
     { value = "modern world", label = "Modern world" },
     { value = "monster girls", label = "Monster girls" },
     { value = "monster protagonist", label = "Monster protagonist" },
@@ -909,9 +881,7 @@ local TAG_OPTIONS = {
     { value = "necromancy", label = "Necromancy" },
     { value = "negotiation", label = "Negotiation" },
     { value = "nobles", label = "Nobles" },
-    { value = "non-consensual", label = "Non-consensual" },
     { value = "non-human protagonist", label = "Non-human protagonist" },
-    { value = "ntr", label = "Ntr" },
     { value = "obsession", label = "Obsession" },
     { value = "obsessive love", label = "Obsessive love" },
     { value = "orcs", label = "Orcs" },
@@ -929,10 +899,7 @@ local TAG_OPTIONS = {
     { value = "prince protagonist", label = "Prince protagonist" },
     { value = "princess protagonist", label = "Princess protagonist" },
     { value = "progression fantasy", label = "Progression fantasy" },
-    { value = "prostitution", label = "Prostitution" },
-    { value = "prostitution arc", label = "Prostitution arc" },
     { value = "psychological", label = "Psychological" },
-    { value = "rape", label = "Rape" },
     { value = "rebels", label = "Rebels" },
     { value = "reconciliation", label = "Reconciliation" },
     { value = "redemption", label = "Redemption" },
@@ -954,16 +921,12 @@ local TAG_OPTIONS = {
     { value = "second chance", label = "Second chance" },
     { value = "secret organization", label = "Secret organization" },
     { value = "serial killer", label = "Serial killer" },
-    { value = "sex slavery", label = "Sex slavery" },
-    { value = "sex work", label = "Sex work" },
     { value = "shop owner", label = "Shop owner" },
     { value = "simulation", label = "Simulation" },
     { value = "skill system", label = "Skill system" },
-    { value = "slave heroine", label = "Slave heroine" },
     { value = "slice of life", label = "Slice of life" },
     { value = "slime", label = "Slime" },
     { value = "slow burn", label = "Slow burn" },
-    { value = "smut", label = "Smut" },
     { value = "soulmate", label = "Soulmate" },
     { value = "space opera", label = "Space opera" },
     { value = "space travel", label = "Space travel" },
