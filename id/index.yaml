@@ -9,14 +9,6 @@ sources:
     language: "id"
     content_type: "video"
     requires: ["urls", "okru", "dailymotion", "dood", "dtube", "mirrors", "catalog"]
-  - id: "animexin"
-    name: "Animexin"
-    version: "1.1.0"
-    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/animexin.lua"
-    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/animexin.png"
-    language: "id"
-    content_type: "video"
-    requires: ["urls", "okru", "dailymotion", "dood", "seekplayer", "dtube", "gdriveplayer", "rumble", "mirrors", "catalog"]
   - id: "animesail"
     name: "Animesail"
     version: "1.0.0"
@@ -25,6 +17,14 @@ sources:
     language: "id"
     content_type: "video"
     requires: ["urls", "okru", "dailymotion", "dood", "dtube", "mirrors", "catalog"]
+  - id: "animexin"
+    name: "Animexin"
+    version: "1.1.0"
+    url: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/id/animexin.lua"
+    icon: "https://raw.githubusercontent.com/ranarth/external-sources/refs/heads/v2/icons/animexin.png"
+    language: "id"
+    content_type: "video"
+    requires: ["urls", "okru", "dailymotion", "dood", "seekplayer", "dtube", "gdriveplayer", "rumble", "mirrors", "catalog"]
   - id: "bacakomik"
     name: "BacaKomik"
     version: "1.0.1"
